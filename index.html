@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Météo du Gard – Modèle ICON-CH1</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f172a;
+      color: #f8fafc;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    header {
+      padding: 10px 18px;
+      background: #1e293b;
+      border-bottom: 1px solid #334155;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 1000;
+    }
+    header h1 { font-size: 1.05rem; font-weight: 700; }
+    header .subtitle { font-size: 0.8rem; color: #94a3b8; }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 0.85rem;
+    }
+    .controls input[type="range"] { width: 160px; accent-color: #38bdf8; cursor: pointer; }
+    #map { flex: 1; width: 100%; background: #0f172a; }
+    .commune-label {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      color: #0f172a;
+      font-weight: 700;
+      font-size: 11px;
+      text-shadow: 0 0 3px #fff, 0 0 6px #fff, 0 0 2px #fff;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+    .commune-label.small { font-size: 9.5px; font-weight: 600; }
+    .legend {
+      background: rgba(15, 23, 42, 0.88);
+      color: #f8fafc;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      font-size: 12px;
+      line-height: 1.6;
+      backdrop-filter: blur(4px);
+    }
+    .legend-item { display: flex; align-items: center; gap: 8px; }
+    .swatch {
+      width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(255,255,255,0.25);
+      display: inline-block;
+    }
+    .status-badge {
+      position: fixed; bottom: 16px; left: 16px;
+      background: rgba(15,23,42,0.9);
+      border: 1px solid #334155;
+      padding: 6px 12px; border-radius: 999px;
+      font-size: 12px; z-index: 1000;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Météo du Gard (30) — Prévisions ICON-CH1</h1>
+      <div class="subtitle" id="dateInfo">Chargement des données pour demain...</div>
+    </div>
+    <div class="controls">
+      <label for="hourSlider">Heure (demain) : <strong id="hourDisplay">12h00</strong></label>
+      <input type="range" id="hourSlider" min="0" max="23" value="12" />
+    </div>
+  </header>
+
+  <div id="map"></div>
+  <div class="status-badge" id="status">Initialisation de la carte...</div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const statusEl = document.getElementById('status');
+    const dateInfoEl = document.getElementById('dateInfo');
+    const hourSlider = document.getElementById('hourSlider');
+    const hourDisplay = document.getElementById('hourDisplay');
+
+    // Initialisation Leaflet
+    const map = L.map('map', {
+      center: [43.98, 4.18],
+      zoom: 9,
+      minZoom: 8,
+      maxZoom: 13
+    });
+
+    // Panes ordonnés : fond météo < frontière < routes < communes
+    map.createPane('weatherPane').style.zIndex = 250;
+    map.createPane('roadsPane').style.zIndex = 420;
+    map.createPane('borderPane').style.zIndex = 440;
+    map.createPane('communesPane').style.zIndex = 500;
+
+    // Légende
+    const legend = L.control({ position: 'bottomright' });
+    legend.onAdd = () => {
+      const div = L.DomUtil.create('div', 'legend');
+      div.innerHTML = `
+        <strong>Légende (ICON-CH1)</strong>
+        <div class="legend-item"><span class="swatch" style="background:#38bdf8;"></span> Ciel dégagé</div>
+        <div class="legend-item"><span class="swatch" style="background:linear-gradient(135deg,#38bdf8,#e2e8f0);"></span> Voile / nuages épars</div>
+        <div class="legend-item"><span class="swatch" style="background:#94a3b8;"></span> Ciel nuageux / couvert</div>
+        <div class="legend-item"><span class="swatch" style="background:#64748b;"></span> Pluie (gouttes animées)</div>
+        <div class="legend-item"><span class="swatch" style="background:#f59e0b;"></span> Routes principales</div>
+        <div class="legend-item"><span class="swatch" style="background:#0f172a;border-radius:50%;"></span> Communes &gt; 200 hab.</div>
+      `;
+      return div;
+    };
+    legend.addTo(map);
+
+    // Date de demain au format YYYY-MM-DD
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowStr = tomorrow.toISOString().split('T')[0];
+    dateInfoEl.textContent = `Prévisions pour demain (${tomorrow.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })})`;
+
+    // Grille de points sur le Gard (bbox ~ 43.45 à 44.50 N, 3.25 à 4.85 E)
+    const gridLats = [43.50, 43.68, 43.86, 44.04, 44.22, 44.40];
+    const gridLons = [3.35, 3.63, 3.91, 4.19, 4.47, 4.75];
+    const gridPoints = [];
+    for (const lat of gridLats) {
+      for (const lon of gridLons) {
+        gridPoints.push({ lat, lon });
+      }
+    }
+
+    let gardGeoJson = null;
+    let weatherGridData = []; // tableau de points avec données horaires
+    let selectedHour = 12;
+
+    // Création du canvas météo
+    const weatherCanvas = document.createElement('canvas');
+    weatherCanvas.style.position = 'absolute';
+    weatherCanvas.style.top = '0';
+    weatherCanvas.style.left = '0';
+    weatherCanvas.style.pointerEvents = 'none';
+    map.getPane('weatherPane').appendChild(weatherCanvas);
+    const ctx = weatherCanvas.getContext('2d');
+
+    // Gouttes de pluie pré-générées pour l'animation
+    const raindrops = Array.from({ length: 160 }, () => ({
+      x: Math.random(),
+      y: Math.random(),
+      len: 8 + Math.random() * 10,
+      speed: 0.015 + Math.random() * 0.02
+    }));
+
+    function getWeatherAtPoint(lat, lon, hourIdx) {
+      // Interpolation simple (plus proche voisin pondéré / IDW) sur les 36 points
+      let wSum = 0, cloudSum = 0, cloudLowSum = 0, precipSum = 0;
+      for (const p of weatherGridData) {
+        const d2 = (p.lat - lat) ** 2 + (p.lon - lon) ** 2 + 1e-6;
+        const w = 1 / (d2 * d2);
+        const h = p.hours[hourIdx] || p.hours[0];
+        wSum += w;
+        cloudSum += w * (h.cloud ?? 0);
+        cloudLowSum += w * (h.cloudLow ?? 0);
+        precipSum += w * (h.precip ?? 0);
+      }
+      return {
+        cloud: cloudSum / wSum,
+        cloudLow: cloudLowSum / wSum,
+        precip: precipSum / wSum
+      };
+    }
+
+    function traceGardPolygon(context) {
+      if (!gardGeoJson) return;
+      context.beginPath();
+      const geom = gardGeoJson.geometry || gardGeoJson.features?.[0]?.geometry;
+      const polygons = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
+      for (const poly of polygons) {
+        for (const ring of poly) {
+          ring.forEach(([lon, lat], i) => {
+            const pt = map.latLngToLayerPoint([lat, lon]);
+            if (i === 0) context.moveTo(pt.x, pt.y);
+            else context.lineTo(pt.x, pt.y);
+          });
+          context.closePath();
+        }
+      }
+    }
+
+    let animationTime = 0;
+    function renderWeather() {
+      const size = map.getSize();
+      const topLeft = map.containerPointToLayerPoint([0, 0]);
+      L.DomUtil.setPosition(weatherCanvas, topLeft);
+      if (weatherCanvas.width !== size.x || weatherCanvas.height !== size.y) {
+        weatherCanvas.width = size.x;
+        weatherCanvas.height = size.y;
+      }
+
+      ctx.save();
+      ctx.clearRect(0, 0, size.x, size.y);
+      ctx.translate(-topLeft.x, -topLeft.y);
+
+      if (!gardGeoJson || weatherGridData.length === 0) {
+        ctx.restore();
+        return;
+      }
+
+      // Découpe stricte sur le département du Gard
+      traceGardPolygon(ctx);
+      ctx.clip();
+
+      // 1) Fond bleu / gris interpolé par tuiles de canvas
+      const step = 18;
+      const bounds = map.getBounds();
+      const nw = map.latLngToLayerPoint(bounds.getNorthWest());
+      const se = map.latLngToLayerPoint(bounds.getSouthEast());
+
+      const rainyCells = [];
+      const cloudyCells = [];
+
+      for (let x = Math.floor(nw.x / step) * step; x <= se.x; x += step) {
+        for (let y = Math.floor(nw.y / step) * step; y <= se.y; y += step) {
+          const ll = map.layerPointToLatLng([x + step / 2, y + step / 2]);
+          const w = getWeatherAtPoint(ll.lat, ll.lng, selectedHour);
+
+          if (w.precip > 0.1) {
+            // Pluie -> fond gris foncé
+            const intensity = Math.min(1, w.precip / 2);
+            const r = Math.round(130 - intensity * 35);
+            const g = Math.round(140 - intensity * 35);
+            const b = Math.round(155 - intensity * 30);
+            ctx.fillStyle = `rgb(${r},${g},${b})`;
+            rainyCells.push({ x, y, step, intensity });
+          } else {
+            // Ciel bleu -> voile blanc -> gris nuageux
+            const c = Math.max(0, Math.min(1, w.cloud / 100));
+            const r = Math.round(56 + c * (165 - 56));
+            const g = Math.round(189 + c * (175 - 189));
+            const b = Math.round(248 + c * (190 - 248));
+            ctx.fillStyle = `rgb(${r},${g},${b})`;
+            if (w.cloud > 25) {
+              cloudyCells.push({ x, y, step, cloud: c });
+            }
+          }
+          ctx.fillRect(x, y, step + 1, step + 1);
+        }
+      }
+
+      // 2) Voile et nuages dessinés au-dessus du fond
+      for (const cell of cloudyCells) {
+        const drift = Math.sin(animationTime * 0.0005 + cell.x * 0.01) * 4;
+        ctx.fillStyle = cell.cloud > 0.7
+          ? `rgba(210, 218, 226, ${0.28 + cell.cloud * 0.2})`
+          : `rgba(255, 255, 255, ${cell.cloud * 0.35})`;
+        ctx.beginPath();
+        ctx.ellipse(
+          cell.x + cell.step / 2 + drift,
+          cell.y + cell.step / 2,
+          cell.step * (0.65 + cell.cloud * 0.35),
+          cell.step * 0.42,
+          0, 0, Math.PI * 2
+        );
+        ctx.fill();
+      }
+
+      // 3) Nuages gris et gouttes animées si pluie
+      for (const cell of rainyCells) {
+        ctx.fillStyle = `rgba(71, 85, 105, ${0.35 + cell.intensity * 0.25})`;
+        ctx.beginPath();
+        ctx.ellipse(cell.x + step / 2, cell.y + step / 2, step * 0.9, step * 0.55, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Gouttes de pluie
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
+        ctx.lineWidth = 1.3;
+        const dropOffset = (animationTime * 0.06 + cell.x * 0.3 + cell.y * 0.5) % step;
+        ctx.beginPath();
+        ctx.moveTo(cell.x + step * 0.35, cell.y + dropOffset - 4);
+        ctx.lineTo(cell.x + step * 0.28, cell.y + dropOffset + 4);
+        ctx.moveTo(cell.x + step * 0.75, cell.y + ((dropOffset + step * 0.5) % step) - 4);
+        ctx.lineTo(cell.x + step * 0.68, cell.y + ((dropOffset + step * 0.5) % step) + 4);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    function animate(ts) {
+      animationTime = ts;
+      renderWeather();
+      requestAnimationFrame(animate);
+    }
+
+    // Chargement des données
+    async function init() {
+      try {
+        statusEl.textContent = '1/4 Chargement des limites du Gard...';
+        const deptRes = await fetch('https://geo.api.gouv.fr/departements/30?format=geojson');
+        gardGeoJson = await deptRes.json();
+
+        const borderLayer = L.geoJSON(gardGeoJson, {
+          pane: 'borderPane',
+          style: { color: '#0f172a', weight: 2.5, fill: false }
+        }).addTo(map);
+        map.fitBounds(borderLayer.getBounds(), { padding: [20, 20] });
+
+        statusEl.textContent = '2/4 Récupération des prévisions ICON-CH1 (Open-Meteo)...';
+        const latsParam = gridPoints.map(p => p.lat.toFixed(3)).join(',');
+        const lonsParam = gridPoints.map(p => p.lon.toFixed(3)).join(',');
+        const meteoUrl =
+          `https://api.open-meteo.com/v1/meteoswiss?latitude=${latsParam}&longitude=${lonsParam}` +
+          `&hourly=cloud_cover,cloud_cover_low,precipitation&models=icon_ch1,icon_ch2` +
+          `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
+
+        const meteoRes = await fetch(meteoUrl);
+        const meteoJson = await meteoRes.json();
+        const list = Array.isArray(meteoJson) ? meteoJson : [meteoJson];
+
+        weatherGridData = list.map((item, idx) => {
+          const times = item.hourly.time || [];
+          const hours = times.map((_, h) => ({
+            cloud: item.hourly.cloud_cover?.[h] ?? item.hourly.cloud_cover_icon_ch1?.[h] ?? item.hourly.cloud_cover_icon_ch2?.[h] ?? 0,
+            cloudLow: item.hourly.cloud_cover_low?.[h] ?? 0,
+            precip: item.hourly.precipitation?.[h] ?? 0
+          }));
+          return { lat: gridPoints[idx].lat, lon: gridPoints[idx].lon, hours };
+        });
+
+        requestAnimationFrame(animate);
+
+        statusEl.textContent = '3/4 Chargement des communes (> 200 hab.)...';
+        const communesRes = await fetch('https://geo.api.gouv.fr/departements/30/communes?fields=nom,population,centre&format=json&geometry=centre');
+        const communes = (await communesRes.json()).filter(c => c.population > 200 && c.centre);
+
+        const communeMarkers = [];
+        for (const c of communes) {
+          const [lon, lat] = c.centre.coordinates;
+          const isMajor = c.population >= 10000;
+          const isMedium = c.population >= 3000;
+          const marker = L.circleMarker([lat, lon], {
+            pane: 'communesPane',
+            radius: isMajor ? 5 : isMedium ? 3.2 : 2,
+            fillColor: '#0f172a',
+            color: '#ffffff',
+            weight: isMajor ? 1.5 : 0.8,
+            fillOpacity: 0.9
+          }).addTo(map);
+          marker.bindPopup(`<strong>${c.nom}</strong><br>${c.population.toLocaleString('fr-FR')} hab.`);
+          communeMarkers.push({ marker, nom: c.nom, pop: c.population });
+        }
+
+        function updateLabels() {
+          const z = map.getZoom();
+          for (const cm of communeMarkers) {
+            const show =
+              (cm.pop >= 12000) ||
+              (z >= 10 && cm.pop >= 4000) ||
+              (z >= 11 && cm.pop >= 1500) ||
+              (z >= 12 && cm.pop > 200);
+            if (show && !cm.marker.getTooltip()) {
+              cm.marker.bindTooltip(cm.nom, {
+                permanent: true,
+                direction: 'top',
+                offset: [0, -4],
+                className: cm.pop >= 10000 ? 'commune-label' : 'commune-label small'
+              });
+            } else if (!show && cm.marker.getTooltip()) {
+              cm.marker.unbindTooltip();
+            }
+          }
+        }
+        map.on('zoomend', updateLabels);
+        updateLabels();
+
+        statusEl.textContent = '4/4 Chargement des routes principales (OpenStreetMap)...';
+        const overpassQuery = `[out:json][timeout:25];area["ref:INSEE"="30"]["admin_level"="6"]->.gard;way(area.gard)["highway"~"^(motorway|trunk|primary)$"];out geom;`;
+        const roadRes = await fetch('https://overpass-api.de/api/interpreter', {
+          method: 'POST',
+          body: 'data=' + encodeURIComponent(overpassQuery)
+        });
+        const roadData = await roadRes.json();
+
+        for (const el of roadData.elements || []) {
+          if (!el.geometry) continue;
+          const coords = el.geometry.map(pt => [pt.lat, pt.lon]);
+          const hw = el.tags?.highway;
+          L.polyline(coords, {
+            pane: 'roadsPane',
+            color: hw === 'motorway' ? '#ea580c' : hw === 'trunk' ? '#f59e0b' : '#fef08a',
+            weight: hw === 'motorway' ? 3.2 : hw === 'trunk' ? 2.4 : 1.6,
+            opacity: 0.92
+          }).addTo(map);
+        }
+
+        statusEl.textContent = `Prêt — ${communes.length} communes (> 200 hab.) affichées`;
+        setTimeout(() => { statusEl.style.opacity = '0.75'; }, 4000);
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = 'Erreur de chargement : ' + err.message;
+      }
+    }
+
+    hourSlider.addEventListener('input', (e) => {
+      selectedHour = parseInt(e.target.value, 10);
+      hourDisplay.textContent = `${String(selectedHour).padStart(2, '0')}h00`;
+      renderWeather();
+    });
+
+    map.on('moveend zoomend', renderWeather);
+    init();
+  </script>
+</body>
+</html>
