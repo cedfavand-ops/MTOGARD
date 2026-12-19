@@ -174,9 +174,9 @@
       const div = L.DomUtil.create('div', 'legend');
       div.innerHTML = `
         <strong>Météo TV · Mix 50/50</strong>
-        <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#38bdf8,#0284c7);"></span> Ciel dégagé (bleu)</div>
-        <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#ffffff,#cbd5e1);"></span> Cirrus / Cumulus / Stratus</div>
-        <div class="legend-item"><span class="swatch" style="background:#94a3b8;"></span> Brouillard / Couvert</div>
+        <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#38bdf8,#0ea5e9);"></span> Ciel bleu vif</div>
+        <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#ffffff,#e2e8f0);"></span> Cirrus / Cumulus / Stratus blancs</div>
+        <div class="legend-item"><span class="swatch" style="background:#cbd5e1;"></span> Brouillard / Couvert clair</div>
         <div class="legend-item"><span class="swatch" style="background:#334155;"></span> Cumulonimbus / Pluie (4 niv.)</div>
         <div class="legend-item"><span class="swatch" style="background:#ef4444;border-radius:50%;"></span> Vent &gt; 60 km/h</div>
         <div class="legend-item"><span class="swatch" style="background:#f97316;"></span> Routes principales</div>
@@ -245,7 +245,7 @@
           const ny = (y / c.height) * sy;
           const n = fbm(streak ? nx * 0.6 : nx, streak ? ny * 2.4 : ny, 4);
           const ridge = Math.max(0, (n - threshold) / (1 - threshold));
-          const alpha = Math.min(255, Math.round(Math.pow(ridge, 1.25) * maxAlpha));
+          const alpha = Math.min(255, Math.round(Math.pow(ridge, 1.15) * maxAlpha));
           const idx = (y * c.width + x) * 4;
           img.data[idx] = rgb[0];
           img.data[idx + 1] = rgb[1];
@@ -258,10 +258,10 @@
     }
 
     const cloudTextures = {
-      cirrus: buildCloudTexture({ sx: 3.5, sy: 18, threshold: 0.48, rgb: [255, 255, 255], maxAlpha: 140, streak: true }),
-      cumulus: buildCloudTexture({ sx: 6.5, sy: 7.5, threshold: 0.46, rgb: [250, 252, 255], maxAlpha: 215 }),
-      stratus: buildCloudTexture({ sx: 4.5, sy: 12, threshold: 0.36, rgb: [216, 224, 232], maxAlpha: 195, streak: true }),
-      fog: buildCloudTexture({ sx: 3.0, sy: 4.0, threshold: 0.2, rgb: [232, 238, 244], maxAlpha: 165 }),
+      cirrus: buildCloudTexture({ sx: 3.5, sy: 18, threshold: 0.44, rgb: [255, 255, 255], maxAlpha: 215, streak: true }),
+      cumulus: buildCloudTexture({ sx: 6.5, sy: 7.5, threshold: 0.42, rgb: [255, 255, 255], maxAlpha: 255 }),
+      stratus: buildCloudTexture({ sx: 4.5, sy: 12, threshold: 0.34, rgb: [240, 246, 252], maxAlpha: 235, streak: true }),
+      fog: buildCloudTexture({ sx: 3.0, sy: 4.0, threshold: 0.2, rgb: [245, 249, 253], maxAlpha: 205 }),
       cumulonimbus: buildCloudTexture({ sx: 5.5, sy: 6.0, threshold: 0.38, rgb: [68, 80, 96], maxAlpha: 235 })
     };
 
@@ -297,9 +297,8 @@
           const tIdx = times.indexOf(hhStr) !== -1 ? times.indexOf(hhStr) : h;
           const cVal = extractHourlyValue(hData, 'cloud_cover', tIdx, preferredTokens);
           if (cVal !== null) nonNullCount++;
-          const cloud = cVal;
           byHour[h] = {
-            cloud,
+            cloud: cVal,
             low: extractHourlyValue(hData, 'cloud_cover_low', tIdx, preferredTokens),
             mid: extractHourlyValue(hData, 'cloud_cover_mid', tIdx, preferredTokens),
             high: extractHourlyValue(hData, 'cloud_cover_high', tIdx, preferredTokens),
@@ -571,10 +570,11 @@
 
     function lerp(a, b, t) { return a + (b - a) * t; }
 
-    function drawTiledTexture(tex, alpha, speedPxPerMs, offsetY, topLeft, size) {
+    function drawTiledTexture(tex, alpha, speedPxPerMs, offsetY, topLeft, size, blendMode = 'source-over') {
       if (alpha <= 0.01) return;
       const shiftX = (animationTime * speedPxPerMs) % 512;
       ctx.save();
+      ctx.globalCompositeOperation = blendMode;
       ctx.globalAlpha = Math.min(1, alpha);
       for (let x = topLeft.x - 512 + shiftX; x < topLeft.x + size.x + 512; x += 512) {
         for (let y = topLeft.y - 256 + offsetY; y < topLeft.y + size.y + 256; y += 256) {
@@ -707,17 +707,18 @@
           const tier = getRainTier(w.precip);
           let r, g, b;
           if (tier >= 3) {
-            r = 72; g = 84; b = 102;
+            r = 68; g = 80; b = 98;
             rainyCells.push({ x: lx, y: ly, tier });
           } else if (tier >= 1) {
-            r = 108; g = 122; b = 140;
+            r = 112; g = 132; b = 156;
             rainyCells.push({ x: lx, y: ly, tier });
           } else {
             const c = Math.max(0, Math.min(1, w.cloud / 100));
-            const cover = Math.pow(c, 0.78);
-            r = Math.round(lerp(14, 148, cover));
-            g = Math.round(lerp(142, 160, cover));
-            b = Math.round(lerp(233, 174, cover));
+            // Contraste net : bleu ciel vif (16, 168, 255) -> gris clair lumineux (196, 212, 228)
+            const cover = Math.pow(c, 1.15);
+            r = Math.round(lerp(16, 196, cover));
+            g = Math.round(lerp(168, 212, cover));
+            b = Math.round(lerp(255, 228, cover));
           }
           offCtx.fillStyle = `rgb(${r},${g},${b})`;
           offCtx.fillRect(gx, gy, 1, 1);
@@ -735,16 +736,21 @@
       const rhAvg = count ? avgRh / count : 0;
       const pAvg = count ? avgPrecip / count : 0;
 
-      drawTiledTexture(cloudTextures.cirrus, hRatio * 0.55, 0.018, 0, topLeft, size);
+      // 1) Cirrus (blanc éclatant)
+      drawTiledTexture(cloudTextures.cirrus, Math.min(0.88, hRatio * 0.9), 0.018, 0, topLeft, size, 'screen');
+      // 2) Cumulus (blanc très contrasté sur le bleu)
       if (pAvg < 0.2) {
-        drawTiledTexture(cloudTextures.cumulus, mRatio * 0.5, 0.012, 35, topLeft, size);
+        drawTiledTexture(cloudTextures.cumulus, Math.min(0.95, mRatio * 0.95), 0.012, 35, topLeft, size, 'source-over');
       }
-      drawTiledTexture(cloudTextures.stratus, lRatio * 0.55, 0.008, 70, topLeft, size);
+      // 3) Stratus (blanc cassé / gris très clair)
+      drawTiledTexture(cloudTextures.stratus, Math.min(0.85, lRatio * 0.85), 0.008, 70, topLeft, size, 'source-over');
+      // 4) Brouillard / brume claire
       if (rhAvg > 90 && pAvg < 0.1) {
-        drawTiledTexture(cloudTextures.fog, (rhAvg - 90) * 0.04, 0.004, 15, topLeft, size);
+        drawTiledTexture(cloudTextures.fog, (rhAvg - 90) * 0.05, 0.004, 15, topLeft, size, 'source-over');
       }
+      // 5) Cumulonimbus (gris foncé) si pluie forte / averse
       if (pAvg >= 0.5) {
-        drawTiledTexture(cloudTextures.cumulonimbus, Math.min(0.75, pAvg / 4), 0.015, 10, topLeft, size);
+        drawTiledTexture(cloudTextures.cumulonimbus, Math.min(0.8, pAvg / 3.5), 0.015, 10, topLeft, size, 'source-over');
       }
 
       for (const cell of rainyCells) {
