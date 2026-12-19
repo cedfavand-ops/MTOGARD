@@ -127,6 +127,7 @@
     const dateInfoEl = document.getElementById('dateInfo');
     const TARGET_HOURS = [8, 12, 16];
     let selectedHour = 12;
+    let sourceLabel = 'ICON-CH1';
 
     const map = L.map('map', {
       center: [43.98, 4.18],
@@ -186,20 +187,18 @@
     const offCtx = offscreen.getContext('2d');
 
     function extractHourlyValue(hData, prefix, hourIdx) {
-      const keys = Object.keys(hData)
-        .filter(k => k === prefix || k.startsWith(prefix + '_'))
-        .sort((a, b) => {
-          // Priorité : clé simple, puis ch1, puis ch2
-          const score = k => k === prefix ? 0 : k.includes('ch1') ? 1 : k.includes('ch2') ? 2 : 3;
-          return score(a) - score(b);
-        });
+      const keys = Object.keys(hData).filter(k => k === prefix || k.startsWith(prefix + '_'));
+      keys.sort((a, b) => {
+        const score = k => k.includes('ch1') ? 0 : k === prefix ? 1 : k.includes('ch2') ? 2 : 3;
+        return score(a) - score(b);
+      });
       for (const k of keys) {
         const val = hData[k]?.[hourIdx];
-        if (val !== null && val !== undefined && !Number.isNaN(val)) {
+        if (val !== null && val !== undefined && !Number.isNaN(Number(val))) {
           return Number(val);
         }
       }
-      return 0;
+      return null;
     }
 
     function updateWeatherSummary() {
@@ -211,31 +210,21 @@
         if (h.precip > pMax) pMax = h.precip;
       }
       const cAvg = Math.round(cSum / weatherGridData.length);
-      statusEl.textContent = `${String(selectedHour).padStart(2, '0')}h00 — Nuages moy. : ${cAvg}% · Pluie max : ${pMax.toFixed(1)} mm`;
+      statusEl.textContent = `${String(selectedHour).padStart(2, '0')}h00 (${sourceLabel}) — Nuages moy. : ${cAvg}% · Pluie max : ${pMax.toFixed(1)} mm`;
     }
 
     function normalizeGeoJsonFeature(raw) {
       if (!raw || typeof raw !== 'object') return null;
-      if (raw.type === 'Feature' && raw.geometry && Array.isArray(raw.geometry.coordinates)) {
-        return raw;
-      }
+      if (raw.type === 'Feature' && raw.geometry && Array.isArray(raw.geometry.coordinates)) return raw;
       if (raw.type === 'FeatureCollection' && Array.isArray(raw.features)) {
         const valid = raw.features.find(f => f?.geometry && Array.isArray(f.geometry.coordinates));
         if (valid) return valid;
       }
       if (raw.contour && (raw.contour.type === 'Polygon' || raw.contour.type === 'MultiPolygon') && Array.isArray(raw.contour.coordinates)) {
-        return {
-          type: 'Feature',
-          properties: { code: raw.code || '30', nom: raw.nom || 'Gard' },
-          geometry: raw.contour
-        };
+        return { type: 'Feature', properties: { code: raw.code || '30', nom: raw.nom || 'Gard' }, geometry: raw.contour };
       }
       if ((raw.type === 'Polygon' || raw.type === 'MultiPolygon') && Array.isArray(raw.coordinates)) {
-        return {
-          type: 'Feature',
-          properties: { code: '30', nom: 'Gard' },
-          geometry: raw
-        };
+        return { type: 'Feature', properties: { code: '30', nom: 'Gard' }, geometry: raw };
       }
       return null;
     }
@@ -258,6 +247,68 @@
       throw new Error('Impossible de récupérer un GeoJSON valide pour le Gard.');
     }
 
+    async function fetchWeatherGrid() {
+      const latsParam = gridPoints.map(p => p.lat.toFixed(3)).join(',');
+      const lonsParam = gridPoints.map(p => p.lon.toFixed(3)).join(',');
+
+      // 1) Essai MeteoSwiss ICON-CH1 / CH2
+      const swissUrl =
+        `https://api.open-meteo.com/v1/meteoswiss?latitude=${latsParam}&longitude=${lonsParam}` +
+        `&hourly=cloud_cover,precipitation&models=icon_ch1,icon_ch2` +
+        `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
+
+      try {
+        const res = await fetch(swissUrl);
+        if (res.ok) {
+          const json = await res.json();
+          const list = Array.isArray(json) ? json : [json];
+          let nonNullCount = 0;
+          const grid = list.map((item, idx) => {
+            const hData = item?.hourly || {};
+            const times = hData.time || [];
+            const byHour = {};
+            for (const h of TARGET_HOURS) {
+              const hhStr = `${tomorrowStr}T${String(h).padStart(2, '0')}:00`;
+              const tIdx = times.indexOf(hhStr) !== -1 ? times.indexOf(hhStr) : h;
+              const cVal = extractHourlyValue(hData, 'cloud_cover', tIdx);
+              const pVal = extractHourlyValue(hData, 'precipitation', tIdx);
+              if (cVal !== null) nonNullCount++;
+              byHour[h] = { cloud: cVal ?? 0, precip: pVal ?? 0 };
+            }
+            return { lat: gridPoints[idx]?.lat ?? 43.98, lon: gridPoints[idx]?.lon ?? 4.18, byHour };
+          });
+          if (nonNullCount > 0) {
+            sourceLabel = 'ICON-CH1/CH2';
+            return grid;
+          }
+        }
+      } catch (_) {}
+
+      // 2) Repli sur /v1/forecast (modèle ICON) si ICON-CH1 est hors horizon ou vide
+      const fallbackUrl =
+        `https://api.open-meteo.com/v1/forecast?latitude=${latsParam}&longitude=${lonsParam}` +
+        `&hourly=cloud_cover,precipitation&models=icon_seamless` +
+        `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
+      const res2 = await fetch(fallbackUrl);
+      const json2 = await res2.json();
+      const list2 = Array.isArray(json2) ? json2 : [json2];
+      sourceLabel = 'ICON fallback';
+      return list2.map((item, idx) => {
+        const hData = item?.hourly || {};
+        const times = hData.time || [];
+        const byHour = {};
+        for (const h of TARGET_HOURS) {
+          const hhStr = `${tomorrowStr}T${String(h).padStart(2, '0')}:00`;
+          const tIdx = times.indexOf(hhStr) !== -1 ? times.indexOf(hhStr) : h;
+          byHour[h] = {
+            cloud: Number(hData.cloud_cover?.[tIdx] ?? 0),
+            precip: Number(hData.precipitation?.[tIdx] ?? 0)
+          };
+        }
+        return { lat: gridPoints[idx]?.lat ?? 43.98, lon: gridPoints[idx]?.lon ?? 4.18, byHour };
+      });
+    }
+
     function getWeatherAtPoint(lat, lon, hour) {
       let wSum = 0, cloudSum = 0, precipSum = 0;
       for (const p of weatherGridData) {
@@ -268,23 +319,13 @@
         cloudSum += w * h.cloud;
         precipSum += w * h.precip;
       }
-      return {
-        cloud: cloudSum / wSum,
-        precip: precipSum / wSum
-      };
+      return { cloud: cloudSum / wSum, precip: precipSum / wSum };
     }
 
     function traceGardPolygon(context) {
       const geom = gardGeoJson?.geometry;
       if (!geom || !Array.isArray(geom.coordinates)) return;
-
-      const polygons =
-        geom.type === 'Polygon'
-          ? [geom.coordinates]
-          : geom.type === 'MultiPolygon'
-            ? geom.coordinates
-            : [];
-
+      const polygons = geom.type === 'Polygon' ? [geom.coordinates] : geom.type === 'MultiPolygon' ? geom.coordinates : [];
       context.beginPath();
       for (const poly of polygons) {
         for (const ring of poly) {
@@ -298,9 +339,7 @@
       }
     }
 
-    function lerp(a, b, t) {
-      return a + (b - a) * t;
-    }
+    function lerp(a, b, t) { return a + (b - a) * t; }
 
     let animationTime = 0;
     function renderWeather() {
@@ -323,7 +362,7 @@
 
       ctx.save();
       traceGardPolygon(ctx);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
       ctx.lineWidth = 14;
       ctx.lineJoin = 'round';
       ctx.stroke();
@@ -359,14 +398,14 @@
           } else {
             const c = Math.max(0, Math.min(1, w.cloud / 100));
             const clearR = 14, clearG = 142, clearB = 233;
-            const overR = 148, overG = 163, overB = 184;
+            const overR = 128, overG = 142, overB = 162;
             r = Math.round(lerp(clearR, overR, c));
             g = Math.round(lerp(clearG, overG, c));
             b = Math.round(lerp(clearB, overB, c));
 
-            if (c > 0.18 && c <= 0.65) {
+            if (c > 0.15 && c <= 0.6) {
               veilCells.push({ x: lx, y: ly, c });
-            } else if (c > 0.65) {
+            } else if (c > 0.6) {
               cloudCells.push({ x: lx, y: ly, c });
             }
           }
@@ -382,46 +421,43 @@
 
       for (const v of veilCells) {
         const drift = Math.sin(animationTime * 0.00035 + v.x * 0.008) * 12;
-        const grad = ctx.createRadialGradient(v.x + drift, v.y, 4, v.x + drift, v.y, scale * 1.45);
-        grad.addColorStop(0, `rgba(255, 255, 255, ${0.28 * v.c})`);
+        const grad = ctx.createRadialGradient(v.x + drift, v.y, 4, v.x + drift, v.y, scale * 1.5);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${0.35 * v.c})`);
         grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(v.x + drift, v.y, scale * 1.45, 0, Math.PI * 2);
+        ctx.arc(v.x + drift, v.y, scale * 1.5, 0, Math.PI * 2);
         ctx.fill();
       }
 
       ctx.save();
-      ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.25)';
       ctx.shadowBlur = 12;
       ctx.shadowOffsetY = 6;
       for (const cl of cloudCells) {
         const drift = Math.cos(animationTime * 0.00045 + cl.y * 0.01) * 10;
-        const grad = ctx.createRadialGradient(
-          cl.x + drift - 6, cl.y - 6, 4,
-          cl.x + drift, cl.y, scale * 1.25
-        );
-        grad.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
-        grad.addColorStop(0.65, 'rgba(226, 232, 240, 0.68)');
+        const grad = ctx.createRadialGradient(cl.x + drift - 6, cl.y - 6, 4, cl.x + drift, cl.y, scale * 1.3);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.92)');
+        grad.addColorStop(0.65, 'rgba(218, 226, 236, 0.75)');
         grad.addColorStop(1, 'rgba(148, 163, 184, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.ellipse(cl.x + drift, cl.y, scale * 1.2, scale * 0.72, -0.1, 0, Math.PI * 2);
+        ctx.ellipse(cl.x + drift, cl.y, scale * 1.25, scale * 0.78, -0.1, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
 
       for (const rn of rainyCells) {
-        const grad = ctx.createRadialGradient(rn.x, rn.y - 6, 4, rn.x, rn.y, scale * 1.35);
-        grad.addColorStop(0, `rgba(51, 65, 85, ${0.55 + rn.intensity * 0.25})`);
+        const grad = ctx.createRadialGradient(rn.x, rn.y - 6, 4, rn.x, rn.y, scale * 1.4);
+        grad.addColorStop(0, `rgba(51, 65, 85, ${0.6 + rn.intensity * 0.25})`);
         grad.addColorStop(1, 'rgba(51, 65, 85, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(rn.x, rn.y, scale * 1.35, 0, Math.PI * 2);
+        ctx.arc(rn.x, rn.y, scale * 1.4, 0, Math.PI * 2);
         ctx.fill();
 
         const dropPhase = (animationTime * 0.08 + rn.x * 0.17 + rn.y * 0.29) % 28;
-        ctx.strokeStyle = 'rgba(240, 249, 255, 0.9)';
+        ctx.strokeStyle = 'rgba(240, 249, 255, 0.92)';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         ctx.moveTo(rn.x - 8, rn.y + dropPhase - 14);
@@ -440,6 +476,31 @@
       requestAnimationFrame(animate);
     }
 
+    async function fetchRoadsOverpass() {
+      // Requête bbox (Gard ~ 43.44,3.22,44.56,4.88) : bien plus fiable que area["ref:INSEE"="30"]
+      const query = `[out:json][timeout:25];(way["highway"~"^(motorway|trunk|primary)$"](43.44,3.22,44.56,4.88););out geom;`;
+      const mirrors = [
+        'https://overpass-api.de/api/interpreter',
+        'https://lz4.overpass-api.de/api/interpreter',
+        'https://overpass.kumi.systems/api/interpreter'
+      ];
+      for (const url of mirrors) {
+        try {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: 'data=' + encodeURIComponent(query)
+          });
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (Array.isArray(data.elements) && data.elements.length > 0) {
+            return data.elements;
+          }
+        } catch (_) {}
+      }
+      return [];
+    }
+
     async function init() {
       try {
         statusEl.textContent = '1/4 Chargement des limites du Gard...';
@@ -447,43 +508,12 @@
 
         const borderLayer = L.geoJSON(gardGeoJson, {
           pane: 'borderPane',
-          style: { color: '#ffffff', weight: 2.8, fill: false }
+          style: { color: '#ffffff', weight: 3, fill: false }
         }).addTo(map);
         map.fitBounds(borderLayer.getBounds(), { padding: [22, 22] });
 
-        statusEl.textContent = '2/4 Récupération ICON-CH (8h / 12h / 16h)...';
-        const latsParam = gridPoints.map(p => p.lat.toFixed(3)).join(',');
-        const lonsParam = gridPoints.map(p => p.lon.toFixed(3)).join(',');
-        const meteoUrl =
-          `https://api.open-meteo.com/v1/meteoswiss?latitude=${latsParam}&longitude=${lonsParam}` +
-          `&hourly=cloud_cover,precipitation` +
-          `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
-
-        const meteoRes = await fetch(meteoUrl);
-        if (!meteoRes.ok) throw new Error(`API Open-Meteo (${meteoRes.status})`);
-        const meteoJson = await meteoRes.json();
-        const list = Array.isArray(meteoJson) ? meteoJson : [meteoJson];
-
-        weatherGridData = list.map((item, idx) => {
-          const hData = item?.hourly || {};
-          const times = hData.time || [];
-          const byHour = {};
-          for (const h of TARGET_HOURS) {
-            const hhStr = `${tomorrowStr}T${String(h).padStart(2, '0')}:00`;
-            const tIdx = times.indexOf(hhStr);
-            const useIdx = tIdx !== -1 ? tIdx : h;
-            byHour[h] = {
-              cloud: extractHourlyValue(hData, 'cloud_cover', useIdx),
-              precip: extractHourlyValue(hData, 'precipitation', useIdx)
-            };
-          }
-          return {
-            lat: gridPoints[idx]?.lat ?? 43.98,
-            lon: gridPoints[idx]?.lon ?? 4.18,
-            byHour
-          };
-        });
-
+        statusEl.textContent = '2/4 Récupération météo (8h / 12h / 16h)...';
+        weatherGridData = await fetchWeatherGrid();
         updateWeatherSummary();
         requestAnimationFrame(animate);
 
@@ -534,32 +564,31 @@
         updateLabels();
 
         statusEl.textContent = '4/4 Chargement des routes principales...';
-        const overpassQuery = `[out:json][timeout:25];area["ref:INSEE"="30"]["admin_level"="6"]->.gard;way(area.gard)["highway"~"^(motorway|trunk|primary)$"];out geom;`;
-        const roadRes = await fetch('https://overpass-api.de/api/interpreter', {
-          method: 'POST',
-          body: 'data=' + encodeURIComponent(overpassQuery)
-        });
-        const roadData = await roadRes.json();
-
-        for (const el of roadData.elements || []) {
+        const elements = await fetchRoadsOverpass();
+        let roadsDrawn = 0;
+        for (const el of elements) {
           if (!el.geometry) continue;
           const coords = el.geometry.map(pt => [pt.lat, pt.lon]);
           const hw = el.tags?.highway;
           L.polyline(coords, {
             pane: 'roadsCasingPane',
             color: '#0f172a',
-            weight: hw === 'motorway' ? 5.2 : hw === 'trunk' ? 4.0 : 2.8,
-            opacity: 0.45
+            weight: hw === 'motorway' ? 5.5 : hw === 'trunk' ? 4.2 : 3.0,
+            opacity: 0.55
           }).addTo(map);
           L.polyline(coords, {
             pane: 'roadsPane',
-            color: hw === 'motorway' ? '#f97316' : hw === 'trunk' ? '#fbbf24' : '#fef9c3',
-            weight: hw === 'motorway' ? 3.2 : hw === 'trunk' ? 2.3 : 1.5,
-            opacity: 0.96
+            color: hw === 'motorway' ? '#f97316' : hw === 'trunk' ? '#fbbf24' : '#ffffff',
+            weight: hw === 'motorway' ? 3.4 : hw === 'trunk' ? 2.5 : 1.7,
+            opacity: 0.98
           }).addTo(map);
+          roadsDrawn++;
         }
 
         updateWeatherSummary();
+        if (roadsDrawn === 0) {
+          statusEl.textContent += ' · Routes OSM indisponibles (réessayez plus tard)';
+        }
       } catch (err) {
         console.error(err);
         statusEl.textContent = 'Erreur de chargement : ' + err.message;
