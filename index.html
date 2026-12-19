@@ -64,30 +64,36 @@
       background: radial-gradient(circle at 50% 40%, #bfdbfe 0%, #93c5fd 60%, #60a5fa 100%);
     }
     .commune-tag {
-      background: rgba(255, 255, 255, 0.94);
+      background: rgba(255, 255, 255, 0.96);
       color: #0f172a;
-      border: 1px solid rgba(15, 23, 42, 0.22);
-      border-radius: 6px;
-      padding: 1px 6px;
-      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
+      border: 1.5px solid rgba(15, 23, 42, 0.28);
+      border-radius: 8px;
+      padding: 2px 8px;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.28);
       font-family: "Inter", system-ui, -apple-system, sans-serif;
-      font-size: 11px;
+      font-size: 13px;
       font-weight: 700;
       line-height: 1.25;
       letter-spacing: -0.01em;
       white-space: nowrap;
       pointer-events: none;
     }
+    .commune-tag.major {
+      font-size: 15px;
+      padding: 3px 10px;
+      border-width: 2px;
+    }
     .commune-tag.small {
-      font-size: 10px;
+      font-size: 11.5px;
       font-weight: 600;
-      padding: 1px 5px;
-      background: rgba(255, 255, 255, 0.88);
+      padding: 1.5px 6px;
+      background: rgba(255, 255, 255, 0.9);
     }
     .commune-tag .temp {
       color: #b91c1c;
-      font-weight: 800;
-      margin-left: 3px;
+      font-weight: 900;
+      font-size: 1.18em;
+      margin-left: 5px;
     }
     .legend {
       background: rgba(12, 74, 110, 0.94);
@@ -104,11 +110,6 @@
     .swatch {
       width: 15px; height: 15px; border-radius: 4px;
       border: 1px solid rgba(255, 255, 255, 0.55);
-      display: inline-block;
-    }
-    .swatch-line {
-      width: 16px; height: 3px; border-radius: 2px;
-      background: #ef4444;
       display: inline-block;
     }
     .status-badge {
@@ -169,7 +170,7 @@
         <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#38bdf8,#0284c7);"></span> Ciel dégagé (bleu)</div>
         <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#e0f2fe,#94a3b8);"></span> Nuages (bas / moyen / haut)</div>
         <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#64748b,#334155);"></span> Pluie + gouttes</div>
-        <div class="legend-item"><span class="swatch-line"></span> Démarcation rouge</div>
+        <div class="legend-item"><span class="swatch" style="background:#ef4444;border-radius:50%;"></span> Vent &gt; 60 km/h (flèche)</div>
         <div class="legend-item"><span class="swatch" style="background:#f97316;"></span> Routes principales</div>
         <div class="legend-item"><span class="swatch" style="background:#0f172a;border-radius:50%;"></span> Communes &gt; 200 hab. + °C</div>
       `;
@@ -202,10 +203,6 @@
     const offscreen = document.createElement('canvas');
     const offCtx = offscreen.getContext('2d');
 
-    const demarcationCanvas = document.createElement('canvas');
-    const demCtx = demarcationCanvas.getContext('2d');
-
-    // Sprites photo-réalistes générés une fois par altitude
     function createCloudSprite(type) {
       const c = document.createElement('canvas');
       c.width = 160;
@@ -213,7 +210,6 @@
       const g = c.getContext('2d');
 
       if (type === 'high') {
-        // Cirrus / voile d'altitude étiré
         const grad = g.createLinearGradient(0, 20, 160, 76);
         grad.addColorStop(0, 'rgba(255,255,255,0)');
         grad.addColorStop(0.25, 'rgba(255,255,255,0.45)');
@@ -226,7 +222,6 @@
           g.fill();
         }
       } else if (type === 'mid') {
-        // Altocumulus cotonneux
         const puffs = [
           [45, 56, 28], [76, 46, 35], [110, 54, 30], [64, 62, 24], [96, 64, 25]
         ];
@@ -241,7 +236,6 @@
           g.fill();
         }
       } else {
-        // Cumulus / stratocumulus basse altitude à base ombrée
         const puffs = [
           [42, 58, 26], [72, 42, 36], [106, 50, 32], [126, 62, 22], [58, 64, 28], [92, 65, 30]
         ];
@@ -287,10 +281,11 @@
 
     function getWeatherAtPoint(lat, lon, hour) {
       let wSum = 0, cloudSum = 0, lowSum = 0, midSum = 0, highSum = 0, precipSum = 0, tempSum = 0;
+      let windSpeedSum = 0, windSin = 0, windCos = 0;
       for (const p of weatherGridData) {
         const d2 = (p.lat - lat) ** 2 + (p.lon - lon) ** 2 + 1e-6;
         const w = 1 / (d2 * d2);
-        const h = p.byHour[hour] || { cloud: 0, low: 0, mid: 0, high: 0, precip: 0, temp: 12 };
+        const h = p.byHour[hour] || { cloud: 0, low: 0, mid: 0, high: 0, precip: 0, temp: 12, windSpeed: 0, windDir: 0 };
         wSum += w;
         cloudSum += w * h.cloud;
         lowSum += w * h.low;
@@ -298,29 +293,37 @@
         highSum += w * h.high;
         precipSum += w * h.precip;
         tempSum += w * h.temp;
+        windSpeedSum += w * h.windSpeed;
+        const rad = (h.windDir * Math.PI) / 180;
+        windSin += w * Math.sin(rad);
+        windCos += w * Math.cos(rad);
       }
+      const windDir = ((Math.atan2(windSin, windCos) * 180) / Math.PI + 360) % 360;
       return {
         cloud: cloudSum / wSum,
         low: lowSum / wSum,
         mid: midSum / wSum,
         high: highSum / wSum,
         precip: precipSum / wSum,
-        temp: tempSum / wSum
+        temp: tempSum / wSum,
+        windSpeed: windSpeedSum / wSum,
+        windDir
       };
     }
 
     function updateWeatherSummary() {
       if (!weatherGridData.length) return;
-      let cSum = 0, pMax = 0, tSum = 0;
+      let cSum = 0, pMax = 0, tSum = 0, wMax = 0;
       for (const p of weatherGridData) {
-        const h = p.byHour[selectedHour] || { cloud: 0, precip: 0, temp: 12 };
+        const h = p.byHour[selectedHour] || { cloud: 0, precip: 0, temp: 12, windSpeed: 0 };
         cSum += h.cloud;
         tSum += h.temp;
         if (h.precip > pMax) pMax = h.precip;
+        if (h.windSpeed > wMax) wMax = h.windSpeed;
       }
       const cAvg = Math.round(cSum / weatherGridData.length);
       const tAvg = Math.round(tSum / weatherGridData.length);
-      statusEl.textContent = `${String(selectedHour).padStart(2, '0')}h00 (${sourceLabel}) — ${tAvg}° · Nuages : ${cAvg}% · Pluie max : ${pMax.toFixed(1)} mm`;
+      statusEl.textContent = `${String(selectedHour).padStart(2, '0')}h00 (${sourceLabel}) — ${tAvg}° · Nuages : ${cAvg}% · Pluie max : ${pMax.toFixed(1)} mm · Vent max : ${Math.round(wMax)} km/h`;
     }
 
     function updateCommuneTemperatures() {
@@ -334,8 +337,8 @@
           cm.marker.bindTooltip(html, {
             permanent: true,
             direction: 'top',
-            offset: [0, -5],
-            className: cm.pop >= 10000 ? 'commune-tag' : 'commune-tag small'
+            offset: [0, -6],
+            className: cm.pop >= 10000 ? 'commune-tag major' : cm.pop >= 3000 ? 'commune-tag' : 'commune-tag small'
           });
         }
       }
@@ -392,11 +395,11 @@
     async function fetchWeatherGrid() {
       const latsParam = gridPoints.map(p => p.lat.toFixed(3)).join(',');
       const lonsParam = gridPoints.map(p => p.lon.toFixed(3)).join(',');
-      const hourlyFields = 'temperature_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation';
+      const hourlyFields = 'temperature_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,wind_speed_10m,wind_direction_10m';
 
       const swissUrl =
         `https://api.open-meteo.com/v1/meteoswiss?latitude=${latsParam}&longitude=${lonsParam}` +
-        `&hourly=${hourlyFields}&models=icon_ch1,icon_ch2` +
+        `&hourly=${hourlyFields}&models=icon_ch1,icon_ch2&wind_speed_unit=kmh` +
         `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
 
       try {
@@ -418,6 +421,8 @@
               const highVal = extractHourlyValue(hData, 'cloud_cover_high', tIdx);
               const pVal = extractHourlyValue(hData, 'precipitation', tIdx);
               const tVal = extractHourlyValue(hData, 'temperature_2m', tIdx);
+              const wsVal = extractHourlyValue(hData, 'wind_speed_10m', tIdx);
+              const wdVal = extractHourlyValue(hData, 'wind_direction_10m', tIdx);
               if (cVal !== null) nonNullCount++;
               const cloud = cVal ?? 0;
               byHour[h] = {
@@ -426,7 +431,9 @@
                 mid: midVal ?? cloud * 0.5,
                 high: highVal ?? cloud * 0.6,
                 precip: pVal ?? 0,
-                temp: tVal ?? 12
+                temp: tVal ?? 12,
+                windSpeed: wsVal ?? 0,
+                windDir: wdVal ?? 0
               };
             }
             return { lat: gridPoints[idx]?.lat ?? 43.98, lon: gridPoints[idx]?.lon ?? 4.18, byHour };
@@ -440,7 +447,7 @@
 
       const fallbackUrl =
         `https://api.open-meteo.com/v1/forecast?latitude=${latsParam}&longitude=${lonsParam}` +
-        `&hourly=${hourlyFields}&models=icon_seamless` +
+        `&hourly=${hourlyFields}&models=icon_seamless&wind_speed_unit=kmh` +
         `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
       const res2 = await fetch(fallbackUrl);
       const json2 = await res2.json();
@@ -460,7 +467,9 @@
             mid: Number(hData.cloud_cover_mid?.[tIdx] ?? cloud * 0.5),
             high: Number(hData.cloud_cover_high?.[tIdx] ?? cloud * 0.6),
             precip: Number(hData.precipitation?.[tIdx] ?? 0),
-            temp: Number(hData.temperature_2m?.[tIdx] ?? 12)
+            temp: Number(hData.temperature_2m?.[tIdx] ?? 12),
+            windSpeed: Number(hData.wind_speed_10m?.[tIdx] ?? 0),
+            windDir: Number(hData.wind_direction_10m?.[tIdx] ?? 0)
           };
         }
         return { lat: gridPoints[idx]?.lat ?? 43.98, lon: gridPoints[idx]?.lon ?? 4.18, byHour };
@@ -486,6 +495,44 @@
 
     function lerp(a, b, t) { return a + (b - a) * t; }
 
+    function drawWindArrow(x, y, dirDeg, speedKmh) {
+      // Direction météo = provenance ; flèche vers le sens de l'écoulement (+180°)
+      const rad = ((dirDeg + 180) * Math.PI) / 180;
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rad);
+
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.45)';
+      ctx.shadowBlur = 6;
+      ctx.strokeStyle = '#ffffff';
+      ctx.fillStyle = '#dc2626';
+      ctx.lineWidth = 2.2;
+
+      ctx.beginPath();
+      ctx.moveTo(0, 16);
+      ctx.lineTo(0, -14);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(0, -21);
+      ctx.lineTo(-9, -6);
+      ctx.lineTo(9, -6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.rotate(-rad);
+      ctx.font = '800 11px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#ffffff';
+      ctx.strokeText(`${Math.round(speedKmh)}`, 0, 29);
+      ctx.fillStyle = '#991b1b';
+      ctx.fillText(`${Math.round(speedKmh)}`, 0, 29);
+
+      ctx.restore();
+    }
+
     let animationTime = 0;
     function renderWeather() {
       const size = map.getSize();
@@ -505,21 +552,15 @@
         return;
       }
 
-      // Découpe stricte sur le Gard
       traceGardPolygon(ctx);
       ctx.clip();
 
-      // 1) Fond dégradé (bleu dégagé -> gris couvert -> gris pluie) + grille de régime pour démarcation rouge
       const scale = 24;
       const ow = Math.max(1, Math.ceil(size.x / scale));
       const oh = Math.max(1, Math.ceil(size.y / scale));
       offscreen.width = ow;
       offscreen.height = oh;
-      demarcationCanvas.width = ow;
-      demarcationCanvas.height = oh;
-      demCtx.clearRect(0, 0, ow, oh);
 
-      const regimeGrid = new Uint8Array(ow * oh); // 0=clair, 1=voile/épars, 2=couvert, 3=pluie
       const highClouds = [];
       const midClouds = [];
       const lowClouds = [];
@@ -532,17 +573,15 @@
           const ll = map.layerPointToLatLng([lx, ly]);
           const w = getWeatherAtPoint(ll.lat, ll.lng, selectedHour);
 
-          let r, g, b, regime;
-          if (w.precip > 0.1) {
-            regime = 3;
-            const intensity = Math.min(1, w.precip / 2.2);
-            r = Math.round(lerp(115, 71, intensity));
-            g = Math.round(lerp(130, 85, intensity));
-            b = Math.round(lerp(148, 105, intensity));
+          let r, g, b;
+          if (w.precip > 0.05) {
+            const intensity = Math.min(1, w.precip / 1.5);
+            r = Math.round(lerp(110, 65, intensity));
+            g = Math.round(lerp(126, 80, intensity));
+            b = Math.round(lerp(146, 102, intensity));
             rainyCells.push({ x: lx, y: ly, intensity });
           } else {
             const c = Math.max(0, Math.min(1, w.cloud / 100));
-            regime = c < 0.25 ? 0 : c < 0.65 ? 1 : 2;
             r = Math.round(lerp(14, 128, c));
             g = Math.round(lerp(142, 142, c));
             b = Math.round(lerp(233, 162, c));
@@ -551,7 +590,6 @@
             if (w.mid > 35) midClouds.push({ x: lx, y: ly, alpha: Math.min(0.9, w.mid / 115) });
             if (w.low > 40) lowClouds.push({ x: lx, y: ly, alpha: Math.min(0.95, w.low / 110) });
           }
-          regimeGrid[gy * ow + gx] = regime;
           offCtx.fillStyle = `rgb(${r},${g},${b})`;
           offCtx.fillRect(gx, gy, 1, 1);
         }
@@ -562,81 +600,84 @@
       ctx.drawImage(offscreen, topLeft.x, topLeft.y, size.x, size.y);
       ctx.restore();
 
-      // 2) Nuages réalistes par altitude
+      // Nuages réalistes par altitude
       for (const hc of highClouds) {
         const drift = (animationTime * 0.008 + hc.y * 0.1) % 36;
         ctx.save();
-        ctx.globalAlpha = hc.alpha * 0.65;
+        ctx.globalAlpha = hc.alpha * 0.6;
         ctx.drawImage(sprites.high, hc.x - 80 + drift, hc.y - 48, 160, 96);
         ctx.restore();
       }
-
       for (const mc of midClouds) {
         const drift = Math.sin(animationTime * 0.0004 + mc.x * 0.01) * 8;
         ctx.save();
-        ctx.globalAlpha = mc.alpha * 0.78;
+        ctx.globalAlpha = mc.alpha * 0.72;
         ctx.drawImage(sprites.mid, mc.x - 72 + drift, mc.y - 42, 144, 86);
         ctx.restore();
       }
-
       for (const lc of lowClouds) {
         const drift = Math.cos(animationTime * 0.0005 + lc.y * 0.01) * 6;
         ctx.save();
-        ctx.globalAlpha = lc.alpha * 0.9;
+        ctx.globalAlpha = lc.alpha * 0.82;
         ctx.drawImage(sprites.low, lc.x - 68 + drift, lc.y - 40, 136, 82);
         ctx.restore();
       }
 
-      // 3) Pluie + gouttes animées
+      // Gouttes de pluie bien visibles par-dessus les nuages
       for (const rn of rainyCells) {
         ctx.save();
-        ctx.globalAlpha = 0.72;
-        ctx.drawImage(sprites.low, rn.x - 74, rn.y - 44, 148, 88);
+        ctx.globalAlpha = 0.52;
+        ctx.drawImage(sprites.low, rn.x - 72, rn.y - 42, 144, 84);
         ctx.restore();
 
-        const dropPhase = (animationTime * 0.085 + rn.x * 0.17 + rn.y * 0.29) % 26;
-        ctx.strokeStyle = 'rgba(240, 249, 255, 0.94)';
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.moveTo(rn.x - 7, rn.y + dropPhase - 13);
-        ctx.lineTo(rn.x - 12, rn.y + dropPhase - 2);
-        ctx.moveTo(rn.x + 8, rn.y + ((dropPhase + 11) % 26) - 13);
-        ctx.lineTo(rn.x + 3, rn.y + ((dropPhase + 11) % 26) - 2);
-        ctx.stroke();
-      }
+        const dropPhase = (animationTime * 0.11 + rn.x * 0.19 + rn.y * 0.31) % 28;
+        const drops = [
+          [-9, dropPhase],
+          [0, (dropPhase + 10) % 28],
+          [9, (dropPhase + 19) % 28]
+        ];
+        for (const [ox, ph] of drops) {
+          const x0 = rn.x + ox;
+          const y0 = rn.y + ph - 14;
+          const x1 = x0 - 4.5;
+          const y1 = y0 + 11;
 
-      // 4) Lignes rouges de démarcation entre zones météo
-      ctx.save();
-      ctx.strokeStyle = '#ef4444';
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      for (let gx = 0; gx < ow; gx++) {
-        for (let gy = 0; gy < oh; gy++) {
-          const cur = regimeGrid[gy * ow + gx];
-          const x0 = topLeft.x + gx * scale;
-          const y0 = topLeft.y + gy * scale;
-          if (gx + 1 < ow && regimeGrid[gy * ow + (gx + 1)] !== cur) {
-            ctx.moveTo(x0 + scale, y0);
-            ctx.lineTo(x0 + scale, y0 + scale);
-          }
-          if (gy + 1 < oh && regimeGrid[(gy + 1) * ow + gx] !== cur) {
-            ctx.moveTo(x0, y0 + scale);
-            ctx.lineTo(x0 + scale, y0 + scale);
-          }
+          // Liseré sombre pour contraster sur les nuages clairs et gris
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+
+          // Goutte lumineuse bleu glacier / blanc
+          ctx.strokeStyle = '#e0f2fe';
+          ctx.lineWidth = 1.9;
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
         }
       }
-      ctx.stroke();
-      ctx.restore();
+
+      // Flèches de vent > 60 km/h sur la grille interpolée
+      for (const p of gridPoints) {
+        const w = getWeatherAtPoint(p.lat, p.lon, selectedHour);
+        if (w.windSpeed > 60) {
+          const pt = map.latLngToLayerPoint([p.lat, p.lon]);
+          drawWindArrow(pt.x, pt.y, w.windDir, w.windSpeed);
+        }
+      }
 
       ctx.restore();
 
-      // 5) Contour rouge de démarcation du Gard
+      // Contour départemental discret (sans lignes rouges internes)
       ctx.save();
       ctx.translate(-topLeft.x, -topLeft.y);
       traceGardPolygon(ctx);
-      ctx.strokeStyle = '#dc2626';
-      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.lineWidth = 2.6;
       ctx.lineJoin = 'round';
       ctx.stroke();
       ctx.restore();
@@ -677,7 +718,7 @@
 
         const borderLayer = L.geoJSON(gardGeoJson, {
           pane: 'borderPane',
-          style: { color: '#dc2626', weight: 3, fill: false, opacity: 0.95 }
+          style: { color: '#ffffff', weight: 2.6, fill: false, opacity: 0.92 }
         }).addTo(map);
         map.fitBounds(borderLayer.getBounds(), { padding: [22, 22] });
 
@@ -699,7 +740,7 @@
           const isMedium = c.population >= 3000;
           const marker = L.circleMarker([lat, lon], {
             pane: 'communesPane',
-            radius: isMajor ? 5 : isMedium ? 3.2 : 2,
+            radius: isMajor ? 5.2 : isMedium ? 3.4 : 2.2,
             fillColor: '#0f172a',
             color: '#ffffff',
             weight: isMajor ? 1.8 : 1,
