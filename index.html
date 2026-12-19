@@ -168,11 +168,11 @@
       div.innerHTML = `
         <strong>Météo TV · ICON-CH1</strong>
         <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#38bdf8,#0284c7);"></span> Ciel dégagé (bleu)</div>
-        <div class="legend-item"><span class="swatch" style="background:#94a3b8;"></span> Ciel couvert (fond gris)</div>
-        <div class="legend-item"><span class="swatch" style="background:#64748b;"></span> Pluie + gouttes</div>
-        <div class="legend-item"><span class="swatch" style="background:#ef4444;border-radius:50%;"></span> Vent &gt; 60 km/h (flèche)</div>
+        <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#ffffff,#cbd5e1);"></span> Cirrus / Cumulus / Stratus</div>
+        <div class="legend-item"><span class="swatch" style="background:#94a3b8;"></span> Brouillard / Couvert</div>
+        <div class="legend-item"><span class="swatch" style="background:#334155;"></span> Cumulonimbus / Pluie (4 niv.)</div>
+        <div class="legend-item"><span class="swatch" style="background:#ef4444;border-radius:50%;"></span> Vent &gt; 60 km/h</div>
         <div class="legend-item"><span class="swatch" style="background:#f97316;"></span> Routes principales</div>
-        <div class="legend-item"><span class="swatch" style="background:#0f172a;border-radius:50%;"></span> Communes &gt; 200 hab. + °C</div>
       `;
       return div;
     };
@@ -203,11 +203,7 @@
     const offscreen = document.createElement('canvas');
     const offCtx = offscreen.getContext('2d');
 
-    // Calque de texture nuageuse étirée (bruit fBm sans effet "boules")
-    const cloudTexture = document.createElement('canvas');
-    cloudTexture.width = 512;
-    cloudTexture.height = 256;
-
+    // Textures bruit fBm pour différents types de nuages
     function hash2(x, y) {
       const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
       return n - Math.floor(n);
@@ -217,15 +213,13 @@
       const xf = x - xi, yf = y - yi;
       const u = xf * xf * (3 - 2 * xf);
       const v = yf * yf * (3 - 2 * yf);
-      const a = hash2(xi, yi);
-      const b = hash2(xi + 1, yi);
-      const c = hash2(xi, yi + 1);
-      const d = hash2(xi + 1, yi + 1);
+      const a = hash2(xi, yi), b = hash2(xi + 1, yi);
+      const c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
       return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
     }
-    function fbm(x, y) {
+    function fbm(x, y, octaves = 4) {
       let val = 0, amp = 0.5, freq = 1;
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < octaves; i++) {
         val += amp * smoothNoise(x * freq, y * freq);
         freq *= 2.05;
         amp *= 0.5;
@@ -233,27 +227,37 @@
       return val;
     }
 
-    function buildCloudTexture() {
-      const tCtx = cloudTexture.getContext('2d');
-      const img = tCtx.createImageData(cloudTexture.width, cloudTexture.height);
-      for (let y = 0; y < cloudTexture.height; y++) {
-        for (let x = 0; x < cloudTexture.width; x++) {
-          // Étirement horizontal façon stratus / bancs nuageux photo
-          const nx = (x / cloudTexture.width) * 5.5;
-          const ny = (y / cloudTexture.height) * 11.0;
-          const n = fbm(nx, ny);
-          const ridge = Math.max(0, (n - 0.44) / 0.56);
-          const alpha = Math.min(255, Math.round(Math.pow(ridge, 1.35) * 210));
-          const idx = (y * cloudTexture.width + x) * 4;
-          img.data[idx] = 236;
-          img.data[idx + 1] = 242;
-          img.data[idx + 2] = 248;
+    function buildCloudTexture({ sx, sy, threshold, rgb, maxAlpha, streak = false }) {
+      const c = document.createElement('canvas');
+      c.width = 512;
+      c.height = 256;
+      const tCtx = c.getContext('2d');
+      const img = tCtx.createImageData(c.width, c.height);
+      for (let y = 0; y < c.height; y++) {
+        for (let x = 0; x < c.width; x++) {
+          const nx = (x / c.width) * sx;
+          const ny = (y / c.height) * sy;
+          const n = fbm(streak ? nx * 0.6 : nx, streak ? ny * 2.4 : ny, 4);
+          const ridge = Math.max(0, (n - threshold) / (1 - threshold));
+          const alpha = Math.min(255, Math.round(Math.pow(ridge, 1.25) * maxAlpha));
+          const idx = (y * c.width + x) * 4;
+          img.data[idx] = rgb[0];
+          img.data[idx + 1] = rgb[1];
+          img.data[idx + 2] = rgb[2];
           img.data[idx + 3] = alpha;
         }
       }
       tCtx.putImageData(img, 0, 0);
+      return c;
     }
-    buildCloudTexture();
+
+    const cloudTextures = {
+      cirrus: buildCloudTexture({ sx: 3.5, sy: 18, threshold: 0.48, rgb: [255, 255, 255], maxAlpha: 140, streak: true }),
+      cumulus: buildCloudTexture({ sx: 6.5, sy: 7.5, threshold: 0.46, rgb: [250, 252, 255], maxAlpha: 215 }),
+      stratus: buildCloudTexture({ sx: 4.5, sy: 12, threshold: 0.36, rgb: [216, 224, 232], maxAlpha: 195, streak: true }),
+      fog: buildCloudTexture({ sx: 3.0, sy: 4.0, threshold: 0.2, rgb: [232, 238, 244], maxAlpha: 165 }),
+      cumulonimbus: buildCloudTexture({ sx: 5.5, sy: 6.0, threshold: 0.38, rgb: [68, 80, 96], maxAlpha: 235 })
+    };
 
     function extractHourlyValue(hData, prefix, hourIdx) {
       const keys = Object.keys(hData).filter(k => k === prefix || k.startsWith(prefix + '_'));
@@ -271,12 +275,12 @@
     }
 
     function getWeatherAtPoint(lat, lon, hour) {
-      let wSum = 0, cloudSum = 0, lowSum = 0, midSum = 0, highSum = 0, precipSum = 0, tempSum = 0;
+      let wSum = 0, cloudSum = 0, lowSum = 0, midSum = 0, highSum = 0, precipSum = 0, tempSum = 0, rhSum = 0;
       let windSpeedSum = 0, windSin = 0, windCos = 0;
       for (const p of weatherGridData) {
         const d2 = (p.lat - lat) ** 2 + (p.lon - lon) ** 2 + 1e-6;
         const w = 1 / (d2 * d2);
-        const h = p.byHour[hour] || { cloud: 0, low: 0, mid: 0, high: 0, precip: 0, temp: 12, windSpeed: 0, windDir: 0 };
+        const h = p.byHour[hour] || { cloud: 0, low: 0, mid: 0, high: 0, precip: 0, temp: 12, rh: 70, windSpeed: 0, windDir: 0 };
         wSum += w;
         cloudSum += w * h.cloud;
         lowSum += w * h.low;
@@ -284,6 +288,7 @@
         highSum += w * h.high;
         precipSum += w * h.precip;
         tempSum += w * h.temp;
+        rhSum += w * h.rh;
         windSpeedSum += w * h.windSpeed;
         const rad = (h.windDir * Math.PI) / 180;
         windSin += w * Math.sin(rad);
@@ -297,9 +302,18 @@
         high: highSum / wSum,
         precip: precipSum / wSum,
         temp: tempSum / wSum,
+        rh: rhSum / wSum,
         windSpeed: windSpeedSum / wSum,
         windDir
       };
+    }
+
+    function getRainTier(precip) {
+      if (precip < 0.05) return 0; // sec
+      if (precip < 0.5) return 1;  // bruine
+      if (precip < 2.0) return 2;  // modérée
+      if (precip < 6.0) return 3;  // forte
+      return 4;                    // averse / grain
     }
 
     function updateWeatherSummary() {
@@ -312,9 +326,9 @@
         if (h.precip > pMax) pMax = h.precip;
         if (h.windSpeed > wMax) wMax = h.windSpeed;
       }
-      const cAvg = Math.round(cSum / weatherGridData.length);
-      const tAvg = Math.round(tSum / weatherGridData.length);
-      statusEl.textContent = `${String(selectedHour).padStart(2, '0')}h00 (${sourceLabel}) — ${tAvg}° · Nuages : ${cAvg}% · Pluie max : ${pMax.toFixed(1)} mm · Vent max : ${Math.round(wMax)} km/h`;
+      const tierNames = ['Sec', 'Bruine', 'Pluie mod.', 'Pluie forte', 'Averse'];
+      const tier = tierNames[getRainTier(pMax)];
+      statusEl.textContent = `${String(selectedHour).padStart(2, '0')}h00 (${sourceLabel}) — ${Math.round(tSum / weatherGridData.length)}° · Nuages : ${Math.round(cSum / weatherGridData.length)}% · ${tier} (${pMax.toFixed(1)} mm) · Vent max : ${Math.round(wMax)} km/h`;
     }
 
     function updateCommuneTemperatures() {
@@ -386,7 +400,7 @@
     async function fetchWeatherGrid() {
       const latsParam = gridPoints.map(p => p.lat.toFixed(3)).join(',');
       const lonsParam = gridPoints.map(p => p.lon.toFixed(3)).join(',');
-      const hourlyFields = 'temperature_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,wind_speed_10m,wind_direction_10m';
+      const hourlyFields = 'temperature_2m,relative_humidity_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,wind_speed_10m,wind_direction_10m';
 
       const swissUrl =
         `https://api.open-meteo.com/v1/meteoswiss?latitude=${latsParam}&longitude=${lonsParam}` +
@@ -407,24 +421,18 @@
               const hhStr = `${tomorrowStr}T${String(h).padStart(2, '0')}:00`;
               const tIdx = times.indexOf(hhStr) !== -1 ? times.indexOf(hhStr) : h;
               const cVal = extractHourlyValue(hData, 'cloud_cover', tIdx);
-              const lowVal = extractHourlyValue(hData, 'cloud_cover_low', tIdx);
-              const midVal = extractHourlyValue(hData, 'cloud_cover_mid', tIdx);
-              const highVal = extractHourlyValue(hData, 'cloud_cover_high', tIdx);
-              const pVal = extractHourlyValue(hData, 'precipitation', tIdx);
-              const tVal = extractHourlyValue(hData, 'temperature_2m', tIdx);
-              const wsVal = extractHourlyValue(hData, 'wind_speed_10m', tIdx);
-              const wdVal = extractHourlyValue(hData, 'wind_direction_10m', tIdx);
               if (cVal !== null) nonNullCount++;
               const cloud = cVal ?? 0;
               byHour[h] = {
                 cloud,
-                low: lowVal ?? cloud * 0.4,
-                mid: midVal ?? cloud * 0.5,
-                high: highVal ?? cloud * 0.6,
-                precip: pVal ?? 0,
-                temp: tVal ?? 12,
-                windSpeed: wsVal ?? 0,
-                windDir: wdVal ?? 0
+                low: extractHourlyValue(hData, 'cloud_cover_low', tIdx) ?? cloud * 0.4,
+                mid: extractHourlyValue(hData, 'cloud_cover_mid', tIdx) ?? cloud * 0.5,
+                high: extractHourlyValue(hData, 'cloud_cover_high', tIdx) ?? cloud * 0.6,
+                precip: extractHourlyValue(hData, 'precipitation', tIdx) ?? 0,
+                temp: extractHourlyValue(hData, 'temperature_2m', tIdx) ?? 12,
+                rh: extractHourlyValue(hData, 'relative_humidity_2m', tIdx) ?? 70,
+                windSpeed: extractHourlyValue(hData, 'wind_speed_10m', tIdx) ?? 0,
+                windDir: extractHourlyValue(hData, 'wind_direction_10m', tIdx) ?? 0
               };
             }
             return { lat: gridPoints[idx]?.lat ?? 43.98, lon: gridPoints[idx]?.lon ?? 4.18, byHour };
@@ -459,6 +467,7 @@
             high: Number(hData.cloud_cover_high?.[tIdx] ?? cloud * 0.6),
             precip: Number(hData.precipitation?.[tIdx] ?? 0),
             temp: Number(hData.temperature_2m?.[tIdx] ?? 12),
+            rh: Number(hData.relative_humidity_2m?.[tIdx] ?? 70),
             windSpeed: Number(hData.wind_speed_10m?.[tIdx] ?? 0),
             windDir: Number(hData.wind_direction_10m?.[tIdx] ?? 0)
           };
@@ -485,6 +494,60 @@
     }
 
     function lerp(a, b, t) { return a + (b - a) * t; }
+
+    function drawTiledTexture(tex, alpha, speedPxPerMs, offsetY = 0, topLeft, size) {
+      if (alpha <= 0.01) return;
+      const shiftX = (animationTime * speedPxPerMs) % 512;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, alpha);
+      for (let x = topLeft.x - 512 + shiftX; x < topLeft.x + size.x + 512; x += 512) {
+        for (let y = topLeft.y - 256 + offsetY; y < topLeft.y + size.y + 256; y += 256) {
+          ctx.drawImage(tex, x, y, 512, 256);
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawRainForCell(cell, topLeft) {
+      const { x, y, tier } = cell;
+      if (tier === 0) return;
+
+      // Config par intensité : [nbGouttes, vitesse, longueur, inclinaisonX, epaisseur, couleur]
+      const cfg = {
+        1: { count: 2, speed: 0.055, len: 6,  dx: -2.0, width: 1.4, color: '#e0f2fe' }, // bruine
+        2: { count: 3, speed: 0.095, len: 10, dx: -3.8, width: 1.9, color: '#bae6fd' }, // modérée
+        3: { count: 5, speed: 0.145, len: 16, dx: -6.2, width: 2.3, color: '#ffffff' }, // forte
+        4: { count: 7, speed: 0.210, len: 22, dx: -9.0, width: 2.7, color: '#f8fafc' }  // averse / grain
+      }[tier];
+
+      const span = 30;
+      const phase = (animationTime * cfg.speed + x * 0.23 + y * 0.37) % span;
+      for (let i = 0; i < cfg.count; i++) {
+        const ox = ((i + 0.5) / cfg.count - 0.5) * 24;
+        const p = (phase + i * (span / cfg.count)) % span;
+        const x0 = x + ox;
+        const y0 = y + p - span * 0.5;
+        const x1 = x0 + cfg.dx;
+        const y1 = y0 + cfg.len;
+
+        if (tier >= 2) {
+          ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+          ctx.lineWidth = cfg.width + 1.3;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(x0, y0);
+          ctx.lineTo(x1, y1);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = cfg.color;
+        ctx.lineWidth = cfg.width;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.lineTo(x1, y1);
+        ctx.stroke();
+      }
+    }
 
     function drawWindArrow(x, y, dirDeg, speedKmh) {
       const rad = ((dirDeg + 180) * Math.PI) / 180;
@@ -519,7 +582,6 @@
       ctx.strokeText(`${Math.round(speedKmh)}`, 0, 29);
       ctx.fillStyle = '#991b1b';
       ctx.fillText(`${Math.round(speedKmh)}`, 0, 29);
-
       ctx.restore();
     }
 
@@ -545,14 +607,13 @@
       traceGardPolygon(ctx);
       ctx.clip();
 
-      // 1) Fond dégradé : bleu si dégagé, gris uniforme si couvert, gris foncé si pluie
       const scale = 28;
       const ow = Math.max(1, Math.ceil(size.x / scale));
       const oh = Math.max(1, Math.ceil(size.y / scale));
       offscreen.width = ow;
       offscreen.height = oh;
 
-      let avgCloud = 0, avgPrecip = 0, count = 0;
+      let avgHigh = 0, avgMid = 0, avgLow = 0, avgRh = 0, avgPrecip = 0, count = 0;
       const rainyCells = [];
 
       for (let gx = 0; gx < ow; gx++) {
@@ -562,24 +623,27 @@
           const ll = map.layerPointToLatLng([lx, ly]);
           const w = getWeatherAtPoint(ll.lat, ll.lng, selectedHour);
 
-          avgCloud += w.cloud;
+          avgHigh += w.high;
+          avgMid += w.mid;
+          avgLow += w.low;
+          avgRh += w.rh;
           avgPrecip += w.precip;
           count++;
 
+          const tier = getRainTier(w.precip);
           let r, g, b;
-          if (w.precip > 0.05) {
-            const intensity = Math.min(1, w.precip / 1.5);
-            r = Math.round(lerp(110, 68, intensity));
-            g = Math.round(lerp(122, 78, intensity));
-            b = Math.round(lerp(138, 94, intensity));
-            rainyCells.push({ x: lx, y: ly, intensity });
+          if (tier >= 3) {
+            r = 72; g = 84; b = 102;
+            rainyCells.push({ x: lx, y: ly, tier });
+          } else if (tier >= 1) {
+            r = 108; g = 122; b = 140;
+            rainyCells.push({ x: lx, y: ly, tier });
           } else {
             const c = Math.max(0, Math.min(1, w.cloud / 100));
-            // Transition franche vers un fond gris couvert
-            const cover = Math.pow(c, 0.72);
-            r = Math.round(lerp(14, 134, cover));
-            g = Math.round(lerp(142, 144, cover));
-            b = Math.round(lerp(233, 158, cover));
+            const cover = Math.pow(c, 0.78);
+            r = Math.round(lerp(14, 148, cover));
+            g = Math.round(lerp(142, 160, cover));
+            b = Math.round(lerp(233, 174, cover));
           }
           offCtx.fillStyle = `rgb(${r},${g},${b})`;
           offCtx.fillRect(gx, gy, 1, 1);
@@ -591,53 +655,35 @@
       ctx.drawImage(offscreen, topLeft.x, topLeft.y, size.x, size.y);
       ctx.restore();
 
-      // 2) Texture nuageuse étirée (quelques bancs discrets, jamais de boules)
-      const cRatio = count ? avgCloud / count / 100 : 0;
-      const pRatio = count ? avgPrecip / count : 0;
-      if (cRatio > 0.2 || pRatio > 0.05) {
-        const shiftX = (animationTime * 0.012) % 512;
-        ctx.save();
-        ctx.globalAlpha = pRatio > 0.05 ? 0.36 : Math.min(0.42, cRatio * 0.45);
-        for (let x = topLeft.x - 512 + shiftX; x < topLeft.x + size.x + 512; x += 512) {
-          for (let y = topLeft.y - 256; y < topLeft.y + size.y + 256; y += 256) {
-            ctx.drawImage(cloudTexture, x, y, 512, 256);
-          }
-        }
-        ctx.restore();
+      const hRatio = count ? avgHigh / count / 100 : 0;
+      const mRatio = count ? avgMid / count / 100 : 0;
+      const lRatio = count ? avgLow / count / 100 : 0;
+      const rhAvg = count ? avgRh / count : 0;
+      const pAvg = count ? avgPrecip / count : 0;
+
+      // 1) Cirrus (blanc, haute altitude)
+      drawTiledTexture(cloudTextures.cirrus, hRatio * 0.55, 0.018, 0, topLeft, size);
+      // 2) Cumulus (blanc lumineux, moyenne/basse altitude hors pluie)
+      if (pAvg < 0.2) {
+        drawTiledTexture(cloudTextures.cumulus, mRatio * 0.5, 0.012, 35, topLeft, size);
+      }
+      // 3) Stratus (gris clair / blanc cassé)
+      drawTiledTexture(cloudTextures.stratus, lRatio * 0.55, 0.008, 70, topLeft, size);
+      // 4) Brouillard / brume si humidité > 90% et peu de pluie
+      if (rhAvg > 90 && pAvg < 0.1) {
+        drawTiledTexture(cloudTextures.fog, (rhAvg - 90) * 0.04, 0.004, 15, topLeft, size);
+      }
+      // 5) Cumulonimbus (gris foncé) si pluie forte / averse
+      if (pAvg >= 0.5) {
+        drawTiledTexture(cloudTextures.cumulonimbus, Math.min(0.75, pAvg / 4), 0.015, 10, topLeft, size);
       }
 
-      // 3) Gouttes de pluie bien visibles par-dessus
-      for (const rn of rainyCells) {
-        const dropPhase = (animationTime * 0.11 + rn.x * 0.19 + rn.y * 0.31) % 28;
-        const drops = [
-          [-9, dropPhase],
-          [0, (dropPhase + 10) % 28],
-          [9, (dropPhase + 19) % 28]
-        ];
-        for (const [ox, ph] of drops) {
-          const x0 = rn.x + ox;
-          const y0 = rn.y + ph - 14;
-          const x1 = x0 - 4.5;
-          const y1 = y0 + 11;
-
-          ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
-          ctx.lineWidth = 3.2;
-          ctx.lineCap = 'round';
-          ctx.beginPath();
-          ctx.moveTo(x0, y0);
-          ctx.lineTo(x1, y1);
-          ctx.stroke();
-
-          ctx.strokeStyle = '#e0f2fe';
-          ctx.lineWidth = 1.9;
-          ctx.beginPath();
-          ctx.moveTo(x0, y0);
-          ctx.lineTo(x1, y1);
-          ctx.stroke();
-        }
+      // 6) Pluie animée à 4 intensités
+      for (const cell of rainyCells) {
+        drawRainForCell(cell, topLeft);
       }
 
-      // 4) Flèches de vent > 60 km/h
+      // 7) Flèches de vent > 60 km/h
       for (const p of gridPoints) {
         const w = getWeatherAtPoint(p.lat, p.lon, selectedHour);
         if (w.windSpeed > 60) {
@@ -648,7 +694,6 @@
 
       ctx.restore();
 
-      // Contour départemental net
       ctx.save();
       ctx.translate(-topLeft.x, -topLeft.y);
       traceGardPolygon(ctx);
