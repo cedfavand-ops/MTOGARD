@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Météo du Gard – Style TV (8h / 12h / 16h) – ICON-CH1</title>
+  <title>Météo du Gard – Style TV (8h / 12h / 16h) – Mix AROME 1.3km + ICON-CH1</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -65,35 +65,42 @@
     }
     .commune-tag {
       background: rgba(255, 255, 255, 0.96);
-      color: #0f172a;
-      border: 1.5px solid rgba(15, 23, 42, 0.28);
+      color: #334155;
+      border: 1.2px solid rgba(15, 23, 42, 0.24);
       border-radius: 8px;
-      padding: 2px 8px;
-      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.28);
+      padding: 2px 7px;
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.26);
       font-family: "Inter", system-ui, -apple-system, sans-serif;
-      font-size: 13px;
-      font-weight: 700;
-      line-height: 1.25;
+      font-size: 10.5px;
+      font-weight: 600;
+      line-height: 1.15;
       letter-spacing: -0.01em;
       white-space: nowrap;
       pointer-events: none;
     }
     .commune-tag.major {
-      font-size: 15px;
-      padding: 3px 10px;
-      border-width: 2px;
+      font-size: 11.5px;
+      padding: 3px 9px;
+      border-width: 1.8px;
     }
     .commune-tag.small {
-      font-size: 11.5px;
-      font-weight: 600;
+      font-size: 9.5px;
+      font-weight: 500;
       padding: 1.5px 6px;
       background: rgba(255, 255, 255, 0.9);
     }
     .commune-tag .temp {
       color: #b91c1c;
       font-weight: 900;
-      font-size: 1.18em;
+      font-size: 16.5px;
       margin-left: 5px;
+      vertical-align: baseline;
+    }
+    .commune-tag.major .temp {
+      font-size: 19px;
+    }
+    .commune-tag.small .temp {
+      font-size: 14px;
     }
     .legend {
       background: rgba(12, 74, 110, 0.94);
@@ -127,7 +134,7 @@
 <body>
   <header>
     <div>
-      <h1>Météo du Gard (30) — Style TV · ICON-CH1</h1>
+      <h1>Météo du Gard (30) — Style TV · 50/50 AROME 1.3km + ICON-CH1</h1>
       <div class="subtitle" id="dateInfo">Chargement des données pour demain...</div>
     </div>
     <div class="controls" id="hourControls">
@@ -147,7 +154,7 @@
     const dateInfoEl = document.getElementById('dateInfo');
     const TARGET_HOURS = [8, 12, 16];
     let selectedHour = 12;
-    let sourceLabel = 'ICON-CH1';
+    let sourceLabel = '50/50 AROME 1.3km + ICON-CH1';
 
     const map = L.map('map', {
       center: [43.98, 4.18],
@@ -166,7 +173,7 @@
     legend.onAdd = () => {
       const div = L.DomUtil.create('div', 'legend');
       div.innerHTML = `
-        <strong>Météo TV · ICON-CH1</strong>
+        <strong>Météo TV · Mix 50/50</strong>
         <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#38bdf8,#0284c7);"></span> Ciel dégagé (bleu)</div>
         <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#ffffff,#cbd5e1);"></span> Cirrus / Cumulus / Stratus</div>
         <div class="legend-item"><span class="swatch" style="background:#94a3b8;"></span> Brouillard / Couvert</div>
@@ -203,7 +210,6 @@
     const offscreen = document.createElement('canvas');
     const offCtx = offscreen.getContext('2d');
 
-    // Textures bruit fBm pour différents types de nuages
     function hash2(x, y) {
       const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
       return n - Math.floor(n);
@@ -259,10 +265,15 @@
       cumulonimbus: buildCloudTexture({ sx: 5.5, sy: 6.0, threshold: 0.38, rgb: [68, 80, 96], maxAlpha: 235 })
     };
 
-    function extractHourlyValue(hData, prefix, hourIdx) {
+    function extractHourlyValue(hData, prefix, hourIdx, preferredTokens = []) {
       const keys = Object.keys(hData).filter(k => k === prefix || k.startsWith(prefix + '_'));
       keys.sort((a, b) => {
-        const score = k => k.includes('ch1') ? 0 : k === prefix ? 1 : k.includes('ch2') ? 2 : 3;
+        const score = k => {
+          for (let i = 0; i < preferredTokens.length; i++) {
+            if (k.includes(preferredTokens[i])) return i;
+          }
+          return k === prefix ? preferredTokens.length : preferredTokens.length + 1;
+        };
         return score(a) - score(b);
       });
       for (const k of keys) {
@@ -272,6 +283,150 @@
         }
       }
       return null;
+    }
+
+    function parseModelGrid(json, preferredTokens) {
+      const list = Array.isArray(json) ? json : [json];
+      let nonNullCount = 0;
+      const points = list.map((item, idx) => {
+        const hData = item?.hourly || {};
+        const times = hData.time || [];
+        const byHour = {};
+        for (const h of TARGET_HOURS) {
+          const hhStr = `${tomorrowStr}T${String(h).padStart(2, '0')}:00`;
+          const tIdx = times.indexOf(hhStr) !== -1 ? times.indexOf(hhStr) : h;
+          const cVal = extractHourlyValue(hData, 'cloud_cover', tIdx, preferredTokens);
+          if (cVal !== null) nonNullCount++;
+          const cloud = cVal;
+          byHour[h] = {
+            cloud,
+            low: extractHourlyValue(hData, 'cloud_cover_low', tIdx, preferredTokens),
+            mid: extractHourlyValue(hData, 'cloud_cover_mid', tIdx, preferredTokens),
+            high: extractHourlyValue(hData, 'cloud_cover_high', tIdx, preferredTokens),
+            precip: extractHourlyValue(hData, 'precipitation', tIdx, preferredTokens),
+            temp: extractHourlyValue(hData, 'temperature_2m', tIdx, preferredTokens),
+            rh: extractHourlyValue(hData, 'relative_humidity_2m', tIdx, preferredTokens),
+            windSpeed: extractHourlyValue(hData, 'wind_speed_10m', tIdx, preferredTokens),
+            windDir: extractHourlyValue(hData, 'wind_direction_10m', tIdx, preferredTokens)
+          };
+        }
+        return { lat: gridPoints[idx]?.lat ?? 43.98, lon: gridPoints[idx]?.lon ?? 4.18, byHour };
+      });
+      return { points, nonNullCount };
+    }
+
+    function blendField(a, b) {
+      const hasA = a !== null && a !== undefined && !Number.isNaN(Number(a));
+      const hasB = b !== null && b !== undefined && !Number.isNaN(Number(b));
+      if (hasA && hasB) return 0.5 * Number(a) + 0.5 * Number(b);
+      if (hasA) return Number(a);
+      if (hasB) return Number(b);
+      return null;
+    }
+
+    function blendWindDir(dirA, speedA, dirB, speedB) {
+      const hasA = dirA !== null && dirA !== undefined;
+      const hasB = dirB !== null && dirB !== undefined;
+      if (hasA && hasB) {
+        const wA = Math.max(0.1, Number(speedA ?? 1));
+        const wB = Math.max(0.1, Number(speedB ?? 1));
+        const radA = (Number(dirA) * Math.PI) / 180;
+        const radB = (Number(dirB) * Math.PI) / 180;
+        const x = wA * Math.cos(radA) + wB * Math.cos(radB);
+        const y = wA * Math.sin(radA) + wB * Math.sin(radB);
+        return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+      }
+      return hasA ? Number(dirA) : hasB ? Number(dirB) : 0;
+    }
+
+    async function fetchWeatherGrid() {
+      const latsParam = gridPoints.map(p => p.lat.toFixed(3)).join(',');
+      const lonsParam = gridPoints.map(p => p.lon.toFixed(3)).join(',');
+      const hourlyFields = 'temperature_2m,relative_humidity_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,wind_speed_10m,wind_direction_10m';
+
+      const aromeUrl =
+        `https://api.open-meteo.com/v1/meteofrance?latitude=${latsParam}&longitude=${lonsParam}` +
+        `&hourly=${hourlyFields}&models=arome_hd&wind_speed_unit=kmh` +
+        `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
+
+      const swissUrl =
+        `https://api.open-meteo.com/v1/meteoswiss?latitude=${latsParam}&longitude=${lonsParam}` +
+        `&hourly=${hourlyFields}&models=icon_ch1,icon_ch2&wind_speed_unit=kmh` +
+        `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
+
+      const [aromeRes, swissRes] = await Promise.allSettled([
+        fetch(aromeUrl).then(r => r.ok ? r.json() : null),
+        fetch(swissUrl).then(r => r.ok ? r.json() : null)
+      ]);
+
+      const aromeParsed = aromeRes.status === 'fulfilled' && aromeRes.value
+        ? parseModelGrid(aromeRes.value, ['arome'])
+        : { points: [], nonNullCount: 0 };
+
+      const swissParsed = swissRes.status === 'fulfilled' && swissRes.value
+        ? parseModelGrid(swissRes.value, ['ch1', 'ch2'])
+        : { points: [], nonNullCount: 0 };
+
+      const hasArome = aromeParsed.nonNullCount > 0;
+      const hasSwiss = swissParsed.nonNullCount > 0;
+
+      if (hasArome && hasSwiss) {
+        sourceLabel = '50/50 AROME 1.3km + ICON-CH1';
+      } else if (hasArome) {
+        sourceLabel = 'AROME 1.3km (ICON indisponible)';
+      } else if (hasSwiss) {
+        sourceLabel = 'ICON-CH1 (AROME indisponible)';
+      } else {
+        const fallbackUrl =
+          `https://api.open-meteo.com/v1/forecast?latitude=${latsParam}&longitude=${lonsParam}` +
+          `&hourly=${hourlyFields}&models=icon_seamless&wind_speed_unit=kmh` +
+          `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
+        const json2 = await (await fetch(fallbackUrl)).json();
+        const fb = parseModelGrid(json2, []);
+        sourceLabel = 'ICON fallback';
+        return fb.points.map(p => {
+          const byHour = {};
+          for (const h of TARGET_HOURS) {
+            const d = p.byHour[h];
+            const c = d.cloud ?? 0;
+            byHour[h] = {
+              cloud: c,
+              low: d.low ?? c * 0.4,
+              mid: d.mid ?? c * 0.5,
+              high: d.high ?? c * 0.6,
+              precip: d.precip ?? 0,
+              temp: d.temp ?? 12,
+              rh: d.rh ?? 70,
+              windSpeed: d.windSpeed ?? 0,
+              windDir: d.windDir ?? 0
+            };
+          }
+          return { lat: p.lat, lon: p.lon, byHour };
+        });
+      }
+
+      return gridPoints.map((gp, idx) => {
+        const aPt = aromeParsed.points[idx];
+        const sPt = swissParsed.points[idx];
+        const byHour = {};
+        for (const h of TARGET_HOURS) {
+          const a = aPt?.byHour?.[h] || {};
+          const s = sPt?.byHour?.[h] || {};
+          const cloud = blendField(a.cloud, s.cloud) ?? 0;
+          byHour[h] = {
+            cloud,
+            low: blendField(a.low, s.low) ?? cloud * 0.4,
+            mid: blendField(a.mid, s.mid) ?? cloud * 0.5,
+            high: blendField(a.high, s.high) ?? cloud * 0.6,
+            precip: blendField(a.precip, s.precip) ?? 0,
+            temp: blendField(a.temp, s.temp) ?? 12,
+            rh: blendField(a.rh, s.rh) ?? 70,
+            windSpeed: blendField(a.windSpeed, s.windSpeed) ?? 0,
+            windDir: blendWindDir(a.windDir, a.windSpeed, s.windDir, s.windSpeed)
+          };
+        }
+        return { lat: gp.lat, lon: gp.lon, byHour };
+      });
     }
 
     function getWeatherAtPoint(lat, lon, hour) {
@@ -309,11 +464,11 @@
     }
 
     function getRainTier(precip) {
-      if (precip < 0.05) return 0; // sec
-      if (precip < 0.5) return 1;  // bruine
-      if (precip < 2.0) return 2;  // modérée
-      if (precip < 6.0) return 3;  // forte
-      return 4;                    // averse / grain
+      if (precip < 0.05) return 0;
+      if (precip < 0.5) return 1;
+      if (precip < 2.0) return 2;
+      if (precip < 6.0) return 3;
+      return 4;
     }
 
     function updateWeatherSummary() {
@@ -328,14 +483,14 @@
       }
       const tierNames = ['Sec', 'Bruine', 'Pluie mod.', 'Pluie forte', 'Averse'];
       const tier = tierNames[getRainTier(pMax)];
-      statusEl.textContent = `${String(selectedHour).padStart(2, '0')}h00 (${sourceLabel}) — ${Math.round(tSum / weatherGridData.length)}° · Nuages : ${Math.round(cSum / weatherGridData.length)}% · ${tier} (${pMax.toFixed(1)} mm) · Vent max : ${Math.round(wMax)} km/h`;
+      statusEl.textContent = `${String(selectedHour).padStart(2, '0')}h00 (${sourceLabel}) — ${Math.round(tSum / weatherGridData.length)}°C · Nuages : ${Math.round(cSum / weatherGridData.length)}% · ${tier} (${pMax.toFixed(1)} mm) · Vent max : ${Math.round(wMax)} km/h`;
     }
 
     function updateCommuneTemperatures() {
       for (const cm of communeMarkers) {
         const w = getWeatherAtPoint(cm.lat, cm.lon, selectedHour);
         const tempRounded = Math.round(w.temp);
-        const html = `${cm.nom}<span class="temp">${tempRounded}°</span>`;
+        const html = `${cm.nom}<span class="temp">${tempRounded}°C</span>`;
         if (cm.marker.getTooltip()) {
           cm.marker.setTooltipContent(html);
         } else {
@@ -397,85 +552,6 @@
       throw new Error('Impossible de récupérer un GeoJSON valide pour le Gard.');
     }
 
-    async function fetchWeatherGrid() {
-      const latsParam = gridPoints.map(p => p.lat.toFixed(3)).join(',');
-      const lonsParam = gridPoints.map(p => p.lon.toFixed(3)).join(',');
-      const hourlyFields = 'temperature_2m,relative_humidity_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,wind_speed_10m,wind_direction_10m';
-
-      const swissUrl =
-        `https://api.open-meteo.com/v1/meteoswiss?latitude=${latsParam}&longitude=${lonsParam}` +
-        `&hourly=${hourlyFields}&models=icon_ch1,icon_ch2&wind_speed_unit=kmh` +
-        `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
-
-      try {
-        const res = await fetch(swissUrl);
-        if (res.ok) {
-          const json = await res.json();
-          const list = Array.isArray(json) ? json : [json];
-          let nonNullCount = 0;
-          const grid = list.map((item, idx) => {
-            const hData = item?.hourly || {};
-            const times = hData.time || [];
-            const byHour = {};
-            for (const h of TARGET_HOURS) {
-              const hhStr = `${tomorrowStr}T${String(h).padStart(2, '0')}:00`;
-              const tIdx = times.indexOf(hhStr) !== -1 ? times.indexOf(hhStr) : h;
-              const cVal = extractHourlyValue(hData, 'cloud_cover', tIdx);
-              if (cVal !== null) nonNullCount++;
-              const cloud = cVal ?? 0;
-              byHour[h] = {
-                cloud,
-                low: extractHourlyValue(hData, 'cloud_cover_low', tIdx) ?? cloud * 0.4,
-                mid: extractHourlyValue(hData, 'cloud_cover_mid', tIdx) ?? cloud * 0.5,
-                high: extractHourlyValue(hData, 'cloud_cover_high', tIdx) ?? cloud * 0.6,
-                precip: extractHourlyValue(hData, 'precipitation', tIdx) ?? 0,
-                temp: extractHourlyValue(hData, 'temperature_2m', tIdx) ?? 12,
-                rh: extractHourlyValue(hData, 'relative_humidity_2m', tIdx) ?? 70,
-                windSpeed: extractHourlyValue(hData, 'wind_speed_10m', tIdx) ?? 0,
-                windDir: extractHourlyValue(hData, 'wind_direction_10m', tIdx) ?? 0
-              };
-            }
-            return { lat: gridPoints[idx]?.lat ?? 43.98, lon: gridPoints[idx]?.lon ?? 4.18, byHour };
-          });
-          if (nonNullCount > 0) {
-            sourceLabel = 'ICON-CH1/CH2';
-            return grid;
-          }
-        }
-      } catch (_) {}
-
-      const fallbackUrl =
-        `https://api.open-meteo.com/v1/forecast?latitude=${latsParam}&longitude=${lonsParam}` +
-        `&hourly=${hourlyFields}&models=icon_seamless&wind_speed_unit=kmh` +
-        `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
-      const res2 = await fetch(fallbackUrl);
-      const json2 = await res2.json();
-      const list2 = Array.isArray(json2) ? json2 : [json2];
-      sourceLabel = 'ICON fallback';
-      return list2.map((item, idx) => {
-        const hData = item?.hourly || {};
-        const times = hData.time || [];
-        const byHour = {};
-        for (const h of TARGET_HOURS) {
-          const hhStr = `${tomorrowStr}T${String(h).padStart(2, '0')}:00`;
-          const tIdx = times.indexOf(hhStr) !== -1 ? times.indexOf(hhStr) : h;
-          const cloud = Number(hData.cloud_cover?.[tIdx] ?? 0);
-          byHour[h] = {
-            cloud,
-            low: Number(hData.cloud_cover_low?.[tIdx] ?? cloud * 0.4),
-            mid: Number(hData.cloud_cover_mid?.[tIdx] ?? cloud * 0.5),
-            high: Number(hData.cloud_cover_high?.[tIdx] ?? cloud * 0.6),
-            precip: Number(hData.precipitation?.[tIdx] ?? 0),
-            temp: Number(hData.temperature_2m?.[tIdx] ?? 12),
-            rh: Number(hData.relative_humidity_2m?.[tIdx] ?? 70),
-            windSpeed: Number(hData.wind_speed_10m?.[tIdx] ?? 0),
-            windDir: Number(hData.wind_direction_10m?.[tIdx] ?? 0)
-          };
-        }
-        return { lat: gridPoints[idx]?.lat ?? 43.98, lon: gridPoints[idx]?.lon ?? 4.18, byHour };
-      });
-    }
-
     function traceGardPolygon(context) {
       const geom = gardGeoJson?.geometry;
       if (!geom || !Array.isArray(geom.coordinates)) return;
@@ -495,7 +571,7 @@
 
     function lerp(a, b, t) { return a + (b - a) * t; }
 
-    function drawTiledTexture(tex, alpha, speedPxPerMs, offsetY = 0, topLeft, size) {
+    function drawTiledTexture(tex, alpha, speedPxPerMs, offsetY, topLeft, size) {
       if (alpha <= 0.01) return;
       const shiftX = (animationTime * speedPxPerMs) % 512;
       ctx.save();
@@ -508,16 +584,14 @@
       ctx.restore();
     }
 
-    function drawRainForCell(cell, topLeft) {
+    function drawRainForCell(cell) {
       const { x, y, tier } = cell;
       if (tier === 0) return;
-
-      // Config par intensité : [nbGouttes, vitesse, longueur, inclinaisonX, epaisseur, couleur]
       const cfg = {
-        1: { count: 2, speed: 0.055, len: 6,  dx: -2.0, width: 1.4, color: '#e0f2fe' }, // bruine
-        2: { count: 3, speed: 0.095, len: 10, dx: -3.8, width: 1.9, color: '#bae6fd' }, // modérée
-        3: { count: 5, speed: 0.145, len: 16, dx: -6.2, width: 2.3, color: '#ffffff' }, // forte
-        4: { count: 7, speed: 0.210, len: 22, dx: -9.0, width: 2.7, color: '#f8fafc' }  // averse / grain
+        1: { count: 2, speed: 0.055, len: 6,  dx: -2.0, width: 1.4, color: '#e0f2fe' },
+        2: { count: 3, speed: 0.095, len: 10, dx: -3.8, width: 1.9, color: '#bae6fd' },
+        3: { count: 5, speed: 0.145, len: 16, dx: -6.2, width: 2.3, color: '#ffffff' },
+        4: { count: 7, speed: 0.210, len: 22, dx: -9.0, width: 2.7, color: '#f8fafc' }
       }[tier];
 
       const span = 30;
@@ -661,29 +735,22 @@
       const rhAvg = count ? avgRh / count : 0;
       const pAvg = count ? avgPrecip / count : 0;
 
-      // 1) Cirrus (blanc, haute altitude)
       drawTiledTexture(cloudTextures.cirrus, hRatio * 0.55, 0.018, 0, topLeft, size);
-      // 2) Cumulus (blanc lumineux, moyenne/basse altitude hors pluie)
       if (pAvg < 0.2) {
         drawTiledTexture(cloudTextures.cumulus, mRatio * 0.5, 0.012, 35, topLeft, size);
       }
-      // 3) Stratus (gris clair / blanc cassé)
       drawTiledTexture(cloudTextures.stratus, lRatio * 0.55, 0.008, 70, topLeft, size);
-      // 4) Brouillard / brume si humidité > 90% et peu de pluie
       if (rhAvg > 90 && pAvg < 0.1) {
         drawTiledTexture(cloudTextures.fog, (rhAvg - 90) * 0.04, 0.004, 15, topLeft, size);
       }
-      // 5) Cumulonimbus (gris foncé) si pluie forte / averse
       if (pAvg >= 0.5) {
         drawTiledTexture(cloudTextures.cumulonimbus, Math.min(0.75, pAvg / 4), 0.015, 10, topLeft, size);
       }
 
-      // 6) Pluie animée à 4 intensités
       for (const cell of rainyCells) {
-        drawRainForCell(cell, topLeft);
+        drawRainForCell(cell);
       }
 
-      // 7) Flèches de vent > 60 km/h
       for (const p of gridPoints) {
         const w = getWeatherAtPoint(p.lat, p.lon, selectedHour);
         if (w.windSpeed > 60) {
@@ -743,7 +810,7 @@
         }).addTo(map);
         map.fitBounds(borderLayer.getBounds(), { padding: [22, 22] });
 
-        statusEl.textContent = '2/4 Récupération météo (8h / 12h / 16h)...';
+        statusEl.textContent = '2/4 Récupération mix 50/50 AROME 1.3km + ICON-CH1...';
         weatherGridData = await fetchWeatherGrid();
         updateWeatherSummary();
         requestAnimationFrame(animate);
