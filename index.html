@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Météo du Gard – Style TV (8h / 12h / 16h) – Mix AROME 1.3km + ICON-CH1</title>
+  <title>Météo du Gard (30) — Ciel · Tn · Tx</title>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -35,24 +35,30 @@
       text-transform: uppercase;
     }
     header .subtitle { font-size: 0.8rem; color: #e0f2fe; }
+    .controls-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 14px;
+      font-size: 0.85rem;
+    }
     .controls {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 0.85rem;
+      gap: 6px;
     }
-    .hour-btn {
+    .pill-btn {
       background: rgba(15, 23, 42, 0.35);
       color: #e0f2fe;
       border: 1px solid rgba(255, 255, 255, 0.3);
-      padding: 6px 14px;
+      padding: 6px 13px;
       border-radius: 999px;
       font-weight: 700;
       cursor: pointer;
       transition: all 0.15s ease;
     }
-    .hour-btn:hover { background: rgba(255, 255, 255, 0.2); color: #fff; }
-    .hour-btn.active {
+    .pill-btn:hover { background: rgba(255, 255, 255, 0.2); color: #fff; }
+    .pill-btn.active {
       background: #ffffff;
       color: #0369a1;
       border-color: #ffffff;
@@ -96,12 +102,10 @@
       margin-left: 5px;
       vertical-align: baseline;
     }
-    .commune-tag.major .temp {
-      font-size: 19px;
-    }
-    .commune-tag.small .temp {
-      font-size: 14px;
-    }
+    .commune-tag.tn .temp { color: #1d4ed8; }
+    .commune-tag.tx .temp { color: #b91c1c; }
+    .commune-tag.major .temp { font-size: 19px; }
+    .commune-tag.small .temp { font-size: 14px; }
     .legend {
       background: rgba(12, 74, 110, 0.94);
       color: #f8fafc;
@@ -112,12 +116,36 @@
       line-height: 1.65;
       backdrop-filter: blur(6px);
       box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
+      min-width: 215px;
     }
     .legend-item { display: flex; align-items: center; gap: 8px; }
     .swatch {
       width: 15px; height: 15px; border-radius: 4px;
       border: 1px solid rgba(255, 255, 255, 0.55);
       display: inline-block;
+    }
+    .temp-ramp {
+      margin-top: 6px;
+      height: 13px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      background: linear-gradient(90deg,
+        #312e81 0%,
+        #1d4ed8 14%,
+        #0ea5e9 28%,
+        #2dd4bf 42%,
+        #4ade80 56%,
+        #facc15 70%,
+        #fb923c 84%,
+        #dc2626 100%
+      );
+    }
+    .temp-ticks {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: #e0f2fe;
+      margin-top: 3px;
     }
     .status-badge {
       position: fixed; bottom: 16px; left: 16px;
@@ -134,14 +162,21 @@
 <body>
   <header>
     <div>
-      <h1>Météo du Gard (30) — Style TV · 50/50 AROME 1.3km + ICON-CH1</h1>
+      <h1>Météo du Gard (30)</h1>
       <div class="subtitle" id="dateInfo">Chargement des données pour demain...</div>
     </div>
-    <div class="controls" id="hourControls">
-      <span>Demain :</span>
-      <button class="hour-btn" data-hour="8">08h00</button>
-      <button class="hour-btn active" data-hour="12">12h00</button>
-      <button class="hour-btn" data-hour="16">16h00</button>
+    <div class="controls-wrap">
+      <div class="controls" id="mapControls">
+        <button class="pill-btn active" data-mode="sky">Carte Ciel</button>
+        <button class="pill-btn" data-mode="tn">Carte Tn</button>
+        <button class="pill-btn" data-mode="tx">Carte Tx</button>
+      </div>
+      <div class="controls" id="hourControls">
+        <span>Demain :</span>
+        <button class="pill-btn" data-hour="8">08h00</button>
+        <button class="pill-btn active" data-hour="12">12h00</button>
+        <button class="pill-btn" data-hour="16">16h00</button>
+      </div>
     </div>
   </header>
 
@@ -154,6 +189,7 @@
     const dateInfoEl = document.getElementById('dateInfo');
     const TARGET_HOURS = [8, 12, 16];
     let selectedHour = 12;
+    let mapMode = 'sky'; // 'sky' | 'tn' | 'tx'
     let sourceLabel = '50/50 AROME 1.3km + ICON-CH1';
 
     const map = L.map('map', {
@@ -170,20 +206,41 @@
     map.createPane('communesPane').style.zIndex = 500;
 
     const legend = L.control({ position: 'bottomright' });
+    const legendDiv = L.DomUtil.create('div', 'legend');
     legend.onAdd = () => {
-      const div = L.DomUtil.create('div', 'legend');
-      div.innerHTML = `
-        <strong>Météo TV · Mix 50/50</strong>
-        <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#38bdf8,#0ea5e9);"></span> Ciel bleu vif</div>
-        <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#ffffff,#e2e8f0);"></span> Cirrus / Cumulus / Stratus blancs</div>
-        <div class="legend-item"><span class="swatch" style="background:#cbd5e1;"></span> Brouillard / Couvert clair</div>
-        <div class="legend-item"><span class="swatch" style="background:#334155;"></span> Cumulonimbus / Pluie (4 niv.)</div>
-        <div class="legend-item"><span class="swatch" style="background:#ef4444;border-radius:50%;"></span> Vent &gt; 60 km/h</div>
-        <div class="legend-item"><span class="swatch" style="background:#f97316;"></span> Routes principales</div>
-      `;
-      return div;
+      renderLegend();
+      return legendDiv;
     };
     legend.addTo(map);
+
+    function renderLegend() {
+      if (mapMode === 'sky') {
+        legendDiv.innerHTML = `
+          <strong>Carte du ciel</strong>
+          <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#38bdf8,#0ea5e9);"></span> Ciel bleu vif</div>
+          <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#ffffff,#e2e8f0);"></span> Cirrus / Cumulus / Stratus blancs</div>
+          <div class="legend-item"><span class="swatch" style="background:#cbd5e1;"></span> Brouillard / Couvert clair</div>
+          <div class="legend-item"><span class="swatch" style="background:#334155;"></span> Cumulonimbus / Pluie (4 niv.)</div>
+          <div class="legend-item"><span class="swatch" style="background:#ef4444;border-radius:50%;"></span> Vent &gt; 60 km/h</div>
+          <div class="legend-item"><span class="swatch" style="background:#f97316;"></span> Routes principales</div>
+        `;
+      } else {
+        const title = mapMode === 'tn' ? 'Températures minimales (Tn)' : 'Températures maximales (Tx)';
+        legendDiv.innerHTML = `
+          <strong>${title}</strong>
+          <div class="temp-ramp"></div>
+          <div class="temp-ticks">
+            <span>-5°C</span>
+            <span>0°C</span>
+            <span>5°C</span>
+            <span>10°C</span>
+            <span>15°C</span>
+            <span>20°C</span>
+            <span>25°C+</span>
+          </div>
+        `;
+      }
+    }
 
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
@@ -290,6 +347,11 @@
       let nonNullCount = 0;
       const points = list.map((item, idx) => {
         const hData = item?.hourly || {};
+        const dData = item?.daily || {};
+        const tempsAll = (hData.temperature_2m || []).filter(v => v !== null && v !== undefined && !Number.isNaN(Number(v))).map(Number);
+        const dayMin = dData.temperature_2m_min?.[0] ?? (tempsAll.length ? Math.min(...tempsAll) : 6);
+        const dayMax = dData.temperature_2m_max?.[0] ?? (tempsAll.length ? Math.max(...tempsAll) : 16);
+
         const times = hData.time || [];
         const byHour = {};
         for (const h of TARGET_HOURS) {
@@ -304,6 +366,8 @@
             high: extractHourlyValue(hData, 'cloud_cover_high', tIdx, preferredTokens),
             precip: extractHourlyValue(hData, 'precipitation', tIdx, preferredTokens),
             temp: extractHourlyValue(hData, 'temperature_2m', tIdx, preferredTokens),
+            tn: Number(dayMin),
+            tx: Number(dayMax),
             rh: extractHourlyValue(hData, 'relative_humidity_2m', tIdx, preferredTokens),
             windSpeed: extractHourlyValue(hData, 'wind_speed_10m', tIdx, preferredTokens),
             windDir: extractHourlyValue(hData, 'wind_direction_10m', tIdx, preferredTokens)
@@ -342,15 +406,16 @@
       const latsParam = gridPoints.map(p => p.lat.toFixed(3)).join(',');
       const lonsParam = gridPoints.map(p => p.lon.toFixed(3)).join(',');
       const hourlyFields = 'temperature_2m,relative_humidity_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,wind_speed_10m,wind_direction_10m';
+      const dailyFields = 'temperature_2m_min,temperature_2m_max';
 
       const aromeUrl =
         `https://api.open-meteo.com/v1/meteofrance?latitude=${latsParam}&longitude=${lonsParam}` +
-        `&hourly=${hourlyFields}&models=arome_hd&wind_speed_unit=kmh` +
+        `&hourly=${hourlyFields}&daily=${dailyFields}&models=arome_hd&wind_speed_unit=kmh` +
         `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
 
       const swissUrl =
         `https://api.open-meteo.com/v1/meteoswiss?latitude=${latsParam}&longitude=${lonsParam}` +
-        `&hourly=${hourlyFields}&models=icon_ch1,icon_ch2&wind_speed_unit=kmh` +
+        `&hourly=${hourlyFields}&daily=${dailyFields}&models=icon_ch1,icon_ch2&wind_speed_unit=kmh` +
         `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
 
       const [aromeRes, swissRes] = await Promise.allSettled([
@@ -372,13 +437,13 @@
       if (hasArome && hasSwiss) {
         sourceLabel = '50/50 AROME 1.3km + ICON-CH1';
       } else if (hasArome) {
-        sourceLabel = 'AROME 1.3km (ICON indisponible)';
+        sourceLabel = 'AROME 1.3km';
       } else if (hasSwiss) {
-        sourceLabel = 'ICON-CH1 (AROME indisponible)';
+        sourceLabel = 'ICON-CH1';
       } else {
         const fallbackUrl =
           `https://api.open-meteo.com/v1/forecast?latitude=${latsParam}&longitude=${lonsParam}` +
-          `&hourly=${hourlyFields}&models=icon_seamless&wind_speed_unit=kmh` +
+          `&hourly=${hourlyFields}&daily=${dailyFields}&models=icon_seamless&wind_speed_unit=kmh` +
           `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
         const json2 = await (await fetch(fallbackUrl)).json();
         const fb = parseModelGrid(json2, []);
@@ -395,6 +460,8 @@
               high: d.high ?? c * 0.6,
               precip: d.precip ?? 0,
               temp: d.temp ?? 12,
+              tn: d.tn ?? 6,
+              tx: d.tx ?? 16,
               rh: d.rh ?? 70,
               windSpeed: d.windSpeed ?? 0,
               windDir: d.windDir ?? 0
@@ -419,6 +486,8 @@
             high: blendField(a.high, s.high) ?? cloud * 0.6,
             precip: blendField(a.precip, s.precip) ?? 0,
             temp: blendField(a.temp, s.temp) ?? 12,
+            tn: blendField(a.tn, s.tn) ?? 6,
+            tx: blendField(a.tx, s.tx) ?? 16,
             rh: blendField(a.rh, s.rh) ?? 70,
             windSpeed: blendField(a.windSpeed, s.windSpeed) ?? 0,
             windDir: blendWindDir(a.windDir, a.windSpeed, s.windDir, s.windSpeed)
@@ -429,12 +498,12 @@
     }
 
     function getWeatherAtPoint(lat, lon, hour) {
-      let wSum = 0, cloudSum = 0, lowSum = 0, midSum = 0, highSum = 0, precipSum = 0, tempSum = 0, rhSum = 0;
+      let wSum = 0, cloudSum = 0, lowSum = 0, midSum = 0, highSum = 0, precipSum = 0, tempSum = 0, tnSum = 0, txSum = 0, rhSum = 0;
       let windSpeedSum = 0, windSin = 0, windCos = 0;
       for (const p of weatherGridData) {
         const d2 = (p.lat - lat) ** 2 + (p.lon - lon) ** 2 + 1e-6;
         const w = 1 / (d2 * d2);
-        const h = p.byHour[hour] || { cloud: 0, low: 0, mid: 0, high: 0, precip: 0, temp: 12, rh: 70, windSpeed: 0, windDir: 0 };
+        const h = p.byHour[hour] || { cloud: 0, low: 0, mid: 0, high: 0, precip: 0, temp: 12, tn: 6, tx: 16, rh: 70, windSpeed: 0, windDir: 0 };
         wSum += w;
         cloudSum += w * h.cloud;
         lowSum += w * h.low;
@@ -442,6 +511,8 @@
         highSum += w * h.high;
         precipSum += w * h.precip;
         tempSum += w * h.temp;
+        tnSum += w * h.tn;
+        txSum += w * h.tx;
         rhSum += w * h.rh;
         windSpeedSum += w * h.windSpeed;
         const rad = (h.windDir * Math.PI) / 180;
@@ -456,10 +527,42 @@
         high: highSum / wSum,
         precip: precipSum / wSum,
         temp: tempSum / wSum,
+        tn: tnSum / wSum,
+        tx: txSum / wSum,
         rh: rhSum / wSum,
         windSpeed: windSpeedSum / wSum,
         windDir
       };
+    }
+
+    function lerp(a, b, t) { return a + (b - a) * t; }
+
+    // Dégradé fin continu de -5°C à 25°C
+    function tempToRgb(temp) {
+      const stops = [
+        { t: -5, r: 49,  g: 46,  b: 129 }, // indigo froid
+        { t: 0,  r: 29,  g: 78,  b: 216 }, // bleu gel
+        { t: 5,  r: 14,  g: 165, b: 233 }, // bleu clair
+        { t: 10, r: 45,  g: 212, b: 191 }, // turquoise
+        { t: 14, r: 74,  g: 222, b: 128 }, // vert doux
+        { t: 18, r: 250, g: 204, b: 21  }, // jaune
+        { t: 22, r: 251, g: 146, b: 60  }, // orange
+        { t: 25, r: 220, g: 38,  b: 38  }  // rouge vif
+      ];
+      if (temp <= stops[0].t) return stops[0];
+      if (temp >= stops[stops.length - 1].t) return stops[stops.length - 1];
+      for (let i = 0; i < stops.length - 1; i++) {
+        const a = stops[i], b = stops[i + 1];
+        if (temp >= a.t && temp <= b.t) {
+          const k = (temp - a.t) / (b.t - a.t);
+          return {
+            r: Math.round(lerp(a.r, b.r, k)),
+            g: Math.round(lerp(a.g, b.g, k)),
+            b: Math.round(lerp(a.b, b.b, k))
+          };
+        }
+      }
+      return stops[0];
     }
 
     function getRainTier(precip) {
@@ -472,32 +575,48 @@
 
     function updateWeatherSummary() {
       if (!weatherGridData.length) return;
-      let cSum = 0, pMax = 0, tSum = 0, wMax = 0;
+      let cSum = 0, pMax = 0, tSum = 0, tnSum = 0, txSum = 0, wMax = 0;
       for (const p of weatherGridData) {
-        const h = p.byHour[selectedHour] || { cloud: 0, precip: 0, temp: 12, windSpeed: 0 };
+        const h = p.byHour[selectedHour] || { cloud: 0, precip: 0, temp: 12, tn: 6, tx: 16, windSpeed: 0 };
         cSum += h.cloud;
         tSum += h.temp;
+        tnSum += h.tn;
+        txSum += h.tx;
         if (h.precip > pMax) pMax = h.precip;
         if (h.windSpeed > wMax) wMax = h.windSpeed;
       }
-      const tierNames = ['Sec', 'Bruine', 'Pluie mod.', 'Pluie forte', 'Averse'];
-      const tier = tierNames[getRainTier(pMax)];
-      statusEl.textContent = `${String(selectedHour).padStart(2, '0')}h00 (${sourceLabel}) — ${Math.round(tSum / weatherGridData.length)}°C · Nuages : ${Math.round(cSum / weatherGridData.length)}% · ${tier} (${pMax.toFixed(1)} mm) · Vent max : ${Math.round(wMax)} km/h`;
+      const hh = String(selectedHour).padStart(2, '0');
+      if (mapMode === 'tn') {
+        statusEl.textContent = `${hh}h00 · Tn moy. ${Math.round(tnSum / weatherGridData.length)}°C (${sourceLabel})`;
+      } else if (mapMode === 'tx') {
+        statusEl.textContent = `${hh}h00 · Tx moy. ${Math.round(txSum / weatherGridData.length)}°C (${sourceLabel})`;
+      } else {
+        const tierNames = ['Sec', 'Bruine', 'Pluie mod.', 'Pluie forte', 'Averse'];
+        const tier = tierNames[getRainTier(pMax)];
+        statusEl.textContent = `${hh}h00 — ${Math.round(tSum / weatherGridData.length)}°C · Nuages : ${Math.round(cSum / weatherGridData.length)}% · ${tier} (${pMax.toFixed(1)} mm) · Vent max : ${Math.round(wMax)} km/h`;
+      }
     }
 
     function updateCommuneTemperatures() {
       for (const cm of communeMarkers) {
         const w = getWeatherAtPoint(cm.lat, cm.lon, selectedHour);
-        const tempRounded = Math.round(w.temp);
-        const html = `${cm.nom}<span class="temp">${tempRounded}°C</span>`;
+        const val = mapMode === 'tn' ? Math.round(w.tn) : mapMode === 'tx' ? Math.round(w.tx) : Math.round(w.temp);
+        const prefix = mapMode === 'tn' ? 'Tn ' : mapMode === 'tx' ? 'Tx ' : '';
+        const html = `${cm.nom}<span class="temp">${prefix}${val}°C</span>`;
+        const cls = [
+          cm.pop >= 10000 ? 'commune-tag major' : cm.pop >= 3000 ? 'commune-tag' : 'commune-tag small',
+          mapMode === 'tn' ? 'tn' : mapMode === 'tx' ? 'tx' : ''
+        ].join(' ').trim();
         if (cm.marker.getTooltip()) {
           cm.marker.setTooltipContent(html);
+          const el = cm.marker.getTooltip().getElement();
+          if (el) el.className = `leaflet-tooltip leaflet-zoom-animated leaflet-tooltip-top ${cls}`;
         } else {
           cm.marker.bindTooltip(html, {
             permanent: true,
             direction: 'top',
             offset: [0, -6],
-            className: cm.pop >= 10000 ? 'commune-tag major' : cm.pop >= 3000 ? 'commune-tag' : 'commune-tag small'
+            className: cls
           });
         }
       }
@@ -567,8 +686,6 @@
         }
       }
     }
-
-    function lerp(a, b, t) { return a + (b - a) * t; }
 
     function drawTiledTexture(tex, alpha, speedPxPerMs, offsetY, topLeft, size, blendMode = 'source-over') {
       if (alpha <= 0.01) return;
@@ -681,87 +798,107 @@
       traceGardPolygon(ctx);
       ctx.clip();
 
-      const scale = 28;
-      const ow = Math.max(1, Math.ceil(size.x / scale));
-      const oh = Math.max(1, Math.ceil(size.y / scale));
-      offscreen.width = ow;
-      offscreen.height = oh;
+      if (mapMode === 'tn' || mapMode === 'tx') {
+        const scale = 14; // dégradé fin continu
+        const ow = Math.max(1, Math.ceil(size.x / scale));
+        const oh = Math.max(1, Math.ceil(size.y / scale));
+        offscreen.width = ow;
+        offscreen.height = oh;
 
-      let avgHigh = 0, avgMid = 0, avgLow = 0, avgRh = 0, avgPrecip = 0, count = 0;
-      const rainyCells = [];
-
-      for (let gx = 0; gx < ow; gx++) {
-        for (let gy = 0; gy < oh; gy++) {
-          const lx = topLeft.x + (gx + 0.5) * scale;
-          const ly = topLeft.y + (gy + 0.5) * scale;
-          const ll = map.layerPointToLatLng([lx, ly]);
-          const w = getWeatherAtPoint(ll.lat, ll.lng, selectedHour);
-
-          avgHigh += w.high;
-          avgMid += w.mid;
-          avgLow += w.low;
-          avgRh += w.rh;
-          avgPrecip += w.precip;
-          count++;
-
-          const tier = getRainTier(w.precip);
-          let r, g, b;
-          if (tier >= 3) {
-            r = 68; g = 80; b = 98;
-            rainyCells.push({ x: lx, y: ly, tier });
-          } else if (tier >= 1) {
-            r = 112; g = 132; b = 156;
-            rainyCells.push({ x: lx, y: ly, tier });
-          } else {
-            const c = Math.max(0, Math.min(1, w.cloud / 100));
-            // Contraste net : bleu ciel vif (16, 168, 255) -> gris clair lumineux (196, 212, 228)
-            const cover = Math.pow(c, 1.15);
-            r = Math.round(lerp(16, 196, cover));
-            g = Math.round(lerp(168, 212, cover));
-            b = Math.round(lerp(255, 228, cover));
+        for (let gx = 0; gx < ow; gx++) {
+          for (let gy = 0; gy < oh; gy++) {
+            const lx = topLeft.x + (gx + 0.5) * scale;
+            const ly = topLeft.y + (gy + 0.5) * scale;
+            const ll = map.layerPointToLatLng([lx, ly]);
+            const w = getWeatherAtPoint(ll.lat, ll.lng, selectedHour);
+            const val = mapMode === 'tn' ? w.tn : w.tx;
+            const rgb = tempToRgb(val);
+            offCtx.fillStyle = `rgb(${rgb.r},${rgb.g},${rgb.b})`;
+            offCtx.fillRect(gx, gy, 1, 1);
           }
-          offCtx.fillStyle = `rgb(${r},${g},${b})`;
-          offCtx.fillRect(gx, gy, 1, 1);
         }
-      }
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(offscreen, topLeft.x, topLeft.y, size.x, size.y);
+        ctx.restore();
+      } else {
+        // Carte du ciel : conservée à l'identique
+        const scale = 28;
+        const ow = Math.max(1, Math.ceil(size.x / scale));
+        const oh = Math.max(1, Math.ceil(size.y / scale));
+        offscreen.width = ow;
+        offscreen.height = oh;
 
-      ctx.save();
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(offscreen, topLeft.x, topLeft.y, size.x, size.y);
-      ctx.restore();
+        let avgHigh = 0, avgMid = 0, avgLow = 0, avgRh = 0, avgPrecip = 0, count = 0;
+        const rainyCells = [];
 
-      const hRatio = count ? avgHigh / count / 100 : 0;
-      const mRatio = count ? avgMid / count / 100 : 0;
-      const lRatio = count ? avgLow / count / 100 : 0;
-      const rhAvg = count ? avgRh / count : 0;
-      const pAvg = count ? avgPrecip / count : 0;
+        for (let gx = 0; gx < ow; gx++) {
+          for (let gy = 0; gy < oh; gy++) {
+            const lx = topLeft.x + (gx + 0.5) * scale;
+            const ly = topLeft.y + (gy + 0.5) * scale;
+            const ll = map.layerPointToLatLng([lx, ly]);
+            const w = getWeatherAtPoint(ll.lat, ll.lng, selectedHour);
 
-      // 1) Cirrus (blanc éclatant)
-      drawTiledTexture(cloudTextures.cirrus, Math.min(0.88, hRatio * 0.9), 0.018, 0, topLeft, size, 'screen');
-      // 2) Cumulus (blanc très contrasté sur le bleu)
-      if (pAvg < 0.2) {
-        drawTiledTexture(cloudTextures.cumulus, Math.min(0.95, mRatio * 0.95), 0.012, 35, topLeft, size, 'source-over');
-      }
-      // 3) Stratus (blanc cassé / gris très clair)
-      drawTiledTexture(cloudTextures.stratus, Math.min(0.85, lRatio * 0.85), 0.008, 70, topLeft, size, 'source-over');
-      // 4) Brouillard / brume claire
-      if (rhAvg > 90 && pAvg < 0.1) {
-        drawTiledTexture(cloudTextures.fog, (rhAvg - 90) * 0.05, 0.004, 15, topLeft, size, 'source-over');
-      }
-      // 5) Cumulonimbus (gris foncé) si pluie forte / averse
-      if (pAvg >= 0.5) {
-        drawTiledTexture(cloudTextures.cumulonimbus, Math.min(0.8, pAvg / 3.5), 0.015, 10, topLeft, size, 'source-over');
-      }
+            avgHigh += w.high;
+            avgMid += w.mid;
+            avgLow += w.low;
+            avgRh += w.rh;
+            avgPrecip += w.precip;
+            count++;
 
-      for (const cell of rainyCells) {
-        drawRainForCell(cell);
-      }
+            const tier = getRainTier(w.precip);
+            let r, g, b;
+            if (tier >= 3) {
+              r = 68; g = 80; b = 98;
+              rainyCells.push({ x: lx, y: ly, tier });
+            } else if (tier >= 1) {
+              r = 112; g = 132; b = 156;
+              rainyCells.push({ x: lx, y: ly, tier });
+            } else {
+              const c = Math.max(0, Math.min(1, w.cloud / 100));
+              const cover = Math.pow(c, 1.15);
+              r = Math.round(lerp(16, 196, cover));
+              g = Math.round(lerp(168, 212, cover));
+              b = Math.round(lerp(255, 228, cover));
+            }
+            offCtx.fillStyle = `rgb(${r},${g},${b})`;
+            offCtx.fillRect(gx, gy, 1, 1);
+          }
+        }
 
-      for (const p of gridPoints) {
-        const w = getWeatherAtPoint(p.lat, p.lon, selectedHour);
-        if (w.windSpeed > 60) {
-          const pt = map.latLngToLayerPoint([p.lat, p.lon]);
-          drawWindArrow(pt.x, pt.y, w.windDir, w.windSpeed);
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(offscreen, topLeft.x, topLeft.y, size.x, size.y);
+        ctx.restore();
+
+        const hRatio = count ? avgHigh / count / 100 : 0;
+        const mRatio = count ? avgMid / count / 100 : 0;
+        const lRatio = count ? avgLow / count / 100 : 0;
+        const rhAvg = count ? avgRh / count : 0;
+        const pAvg = count ? avgPrecip / count : 0;
+
+        drawTiledTexture(cloudTextures.cirrus, Math.min(0.88, hRatio * 0.9), 0.018, 0, topLeft, size, 'screen');
+        if (pAvg < 0.2) {
+          drawTiledTexture(cloudTextures.cumulus, Math.min(0.95, mRatio * 0.95), 0.012, 35, topLeft, size, 'source-over');
+        }
+        drawTiledTexture(cloudTextures.stratus, Math.min(0.85, lRatio * 0.85), 0.008, 70, topLeft, size, 'source-over');
+        if (rhAvg > 90 && pAvg < 0.1) {
+          drawTiledTexture(cloudTextures.fog, (rhAvg - 90) * 0.05, 0.004, 15, topLeft, size, 'source-over');
+        }
+        if (pAvg >= 0.5) {
+          drawTiledTexture(cloudTextures.cumulonimbus, Math.min(0.8, pAvg / 3.5), 0.015, 10, topLeft, size, 'source-over');
+        }
+
+        for (const cell of rainyCells) {
+          drawRainForCell(cell);
+        }
+
+        for (const p of gridPoints) {
+          const w = getWeatherAtPoint(p.lat, p.lon, selectedHour);
+          if (w.windSpeed > 60) {
+            const pt = map.latLngToLayerPoint([p.lat, p.lon]);
+            drawWindArrow(pt.x, pt.y, w.windDir, w.windSpeed);
+          }
         }
       }
 
@@ -816,7 +953,7 @@
         }).addTo(map);
         map.fitBounds(borderLayer.getBounds(), { padding: [22, 22] });
 
-        statusEl.textContent = '2/4 Récupération mix 50/50 AROME 1.3km + ICON-CH1...';
+        statusEl.textContent = '2/4 Récupération des données météo...';
         weatherGridData = await fetchWeatherGrid();
         updateWeatherSummary();
         requestAnimationFrame(animate);
@@ -874,9 +1011,21 @@
       }
     }
 
-    document.querySelectorAll('.hour-btn').forEach(btn => {
+    document.querySelectorAll('#mapControls .pill-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        document.querySelectorAll('.hour-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('#mapControls .pill-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        mapMode = btn.dataset.mode;
+        renderLegend();
+        updateWeatherSummary();
+        updateCommuneTemperatures();
+        renderWeather();
+      });
+    });
+
+    document.querySelectorAll('#hourControls .pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#hourControls .pill-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         selectedHour = parseInt(btn.dataset.hour, 10);
         updateWeatherSummary();
