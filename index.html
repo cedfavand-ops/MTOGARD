@@ -168,8 +168,8 @@
       div.innerHTML = `
         <strong>Météo TV · ICON-CH1</strong>
         <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#38bdf8,#0284c7);"></span> Ciel dégagé (bleu)</div>
-        <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#e0f2fe,#94a3b8);"></span> Nuages (bas / moyen / haut)</div>
-        <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#64748b,#334155);"></span> Pluie + gouttes</div>
+        <div class="legend-item"><span class="swatch" style="background:#94a3b8;"></span> Ciel couvert (fond gris)</div>
+        <div class="legend-item"><span class="swatch" style="background:#64748b;"></span> Pluie + gouttes</div>
         <div class="legend-item"><span class="swatch" style="background:#ef4444;border-radius:50%;"></span> Vent &gt; 60 km/h (flèche)</div>
         <div class="legend-item"><span class="swatch" style="background:#f97316;"></span> Routes principales</div>
         <div class="legend-item"><span class="swatch" style="background:#0f172a;border-radius:50%;"></span> Communes &gt; 200 hab. + °C</div>
@@ -203,66 +203,57 @@
     const offscreen = document.createElement('canvas');
     const offCtx = offscreen.getContext('2d');
 
-    function createCloudSprite(type) {
-      const c = document.createElement('canvas');
-      c.width = 160;
-      c.height = 96;
-      const g = c.getContext('2d');
+    // Calque de texture nuageuse étirée (bruit fBm sans effet "boules")
+    const cloudTexture = document.createElement('canvas');
+    cloudTexture.width = 512;
+    cloudTexture.height = 256;
 
-      if (type === 'high') {
-        const grad = g.createLinearGradient(0, 20, 160, 76);
-        grad.addColorStop(0, 'rgba(255,255,255,0)');
-        grad.addColorStop(0.25, 'rgba(255,255,255,0.45)');
-        grad.addColorStop(0.65, 'rgba(241,245,249,0.52)');
-        grad.addColorStop(1, 'rgba(255,255,255,0)');
-        g.fillStyle = grad;
-        for (let i = 0; i < 4; i++) {
-          g.beginPath();
-          g.ellipse(80, 26 + i * 14, 72 - i * 6, 6 + (i % 2) * 3, -0.06, 0, Math.PI * 2);
-          g.fill();
-        }
-      } else if (type === 'mid') {
-        const puffs = [
-          [45, 56, 28], [76, 46, 35], [110, 54, 30], [64, 62, 24], [96, 64, 25]
-        ];
-        for (const [x, y, r] of puffs) {
-          const rad = g.createRadialGradient(x - r * 0.2, y - r * 0.3, r * 0.1, x, y, r);
-          rad.addColorStop(0, 'rgba(255,255,255,0.92)');
-          rad.addColorStop(0.65, 'rgba(226,232,240,0.68)');
-          rad.addColorStop(1, 'rgba(148,163,184,0)');
-          g.fillStyle = rad;
-          g.beginPath();
-          g.arc(x, y, r, 0, Math.PI * 2);
-          g.fill();
-        }
-      } else {
-        const puffs = [
-          [42, 58, 26], [72, 42, 36], [106, 50, 32], [126, 62, 22], [58, 64, 28], [92, 65, 30]
-        ];
-        g.save();
-        g.shadowColor = 'rgba(30, 41, 59, 0.38)';
-        g.shadowBlur = 12;
-        g.shadowOffsetY = 8;
-        for (const [x, y, r] of puffs) {
-          const rad = g.createRadialGradient(x - r * 0.25, y - r * 0.35, r * 0.1, x, y, r);
-          rad.addColorStop(0, 'rgba(255,255,255,0.98)');
-          rad.addColorStop(0.55, 'rgba(203,213,225,0.92)');
-          rad.addColorStop(1, 'rgba(71,85,105,0.78)');
-          g.fillStyle = rad;
-          g.beginPath();
-          g.arc(x, y, r, 0, Math.PI * 2);
-          g.fill();
-        }
-        g.restore();
+    function hash2(x, y) {
+      const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+      return n - Math.floor(n);
+    }
+    function smoothNoise(x, y) {
+      const xi = Math.floor(x), yi = Math.floor(y);
+      const xf = x - xi, yf = y - yi;
+      const u = xf * xf * (3 - 2 * xf);
+      const v = yf * yf * (3 - 2 * yf);
+      const a = hash2(xi, yi);
+      const b = hash2(xi + 1, yi);
+      const c = hash2(xi, yi + 1);
+      const d = hash2(xi + 1, yi + 1);
+      return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+    }
+    function fbm(x, y) {
+      let val = 0, amp = 0.5, freq = 1;
+      for (let i = 0; i < 4; i++) {
+        val += amp * smoothNoise(x * freq, y * freq);
+        freq *= 2.05;
+        amp *= 0.5;
       }
-      return c;
+      return val;
     }
 
-    const sprites = {
-      high: createCloudSprite('high'),
-      mid: createCloudSprite('mid'),
-      low: createCloudSprite('low')
-    };
+    function buildCloudTexture() {
+      const tCtx = cloudTexture.getContext('2d');
+      const img = tCtx.createImageData(cloudTexture.width, cloudTexture.height);
+      for (let y = 0; y < cloudTexture.height; y++) {
+        for (let x = 0; x < cloudTexture.width; x++) {
+          // Étirement horizontal façon stratus / bancs nuageux photo
+          const nx = (x / cloudTexture.width) * 5.5;
+          const ny = (y / cloudTexture.height) * 11.0;
+          const n = fbm(nx, ny);
+          const ridge = Math.max(0, (n - 0.44) / 0.56);
+          const alpha = Math.min(255, Math.round(Math.pow(ridge, 1.35) * 210));
+          const idx = (y * cloudTexture.width + x) * 4;
+          img.data[idx] = 236;
+          img.data[idx + 1] = 242;
+          img.data[idx + 2] = 248;
+          img.data[idx + 3] = alpha;
+        }
+      }
+      tCtx.putImageData(img, 0, 0);
+    }
+    buildCloudTexture();
 
     function extractHourlyValue(hData, prefix, hourIdx) {
       const keys = Object.keys(hData).filter(k => k === prefix || k.startsWith(prefix + '_'));
@@ -496,7 +487,6 @@
     function lerp(a, b, t) { return a + (b - a) * t; }
 
     function drawWindArrow(x, y, dirDeg, speedKmh) {
-      // Direction météo = provenance ; flèche vers le sens de l'écoulement (+180°)
       const rad = ((dirDeg + 180) * Math.PI) / 180;
       ctx.save();
       ctx.translate(x, y);
@@ -555,15 +545,14 @@
       traceGardPolygon(ctx);
       ctx.clip();
 
-      const scale = 24;
+      // 1) Fond dégradé : bleu si dégagé, gris uniforme si couvert, gris foncé si pluie
+      const scale = 28;
       const ow = Math.max(1, Math.ceil(size.x / scale));
       const oh = Math.max(1, Math.ceil(size.y / scale));
       offscreen.width = ow;
       offscreen.height = oh;
 
-      const highClouds = [];
-      const midClouds = [];
-      const lowClouds = [];
+      let avgCloud = 0, avgPrecip = 0, count = 0;
       const rainyCells = [];
 
       for (let gx = 0; gx < ow; gx++) {
@@ -573,22 +562,24 @@
           const ll = map.layerPointToLatLng([lx, ly]);
           const w = getWeatherAtPoint(ll.lat, ll.lng, selectedHour);
 
+          avgCloud += w.cloud;
+          avgPrecip += w.precip;
+          count++;
+
           let r, g, b;
           if (w.precip > 0.05) {
             const intensity = Math.min(1, w.precip / 1.5);
-            r = Math.round(lerp(110, 65, intensity));
-            g = Math.round(lerp(126, 80, intensity));
-            b = Math.round(lerp(146, 102, intensity));
+            r = Math.round(lerp(110, 68, intensity));
+            g = Math.round(lerp(122, 78, intensity));
+            b = Math.round(lerp(138, 94, intensity));
             rainyCells.push({ x: lx, y: ly, intensity });
           } else {
             const c = Math.max(0, Math.min(1, w.cloud / 100));
-            r = Math.round(lerp(14, 128, c));
-            g = Math.round(lerp(142, 142, c));
-            b = Math.round(lerp(233, 162, c));
-
-            if (w.high > 30) highClouds.push({ x: lx, y: ly, alpha: Math.min(0.85, w.high / 120) });
-            if (w.mid > 35) midClouds.push({ x: lx, y: ly, alpha: Math.min(0.9, w.mid / 115) });
-            if (w.low > 40) lowClouds.push({ x: lx, y: ly, alpha: Math.min(0.95, w.low / 110) });
+            // Transition franche vers un fond gris couvert
+            const cover = Math.pow(c, 0.72);
+            r = Math.round(lerp(14, 134, cover));
+            g = Math.round(lerp(142, 144, cover));
+            b = Math.round(lerp(233, 158, cover));
           }
           offCtx.fillStyle = `rgb(${r},${g},${b})`;
           offCtx.fillRect(gx, gy, 1, 1);
@@ -600,36 +591,23 @@
       ctx.drawImage(offscreen, topLeft.x, topLeft.y, size.x, size.y);
       ctx.restore();
 
-      // Nuages réalistes par altitude
-      for (const hc of highClouds) {
-        const drift = (animationTime * 0.008 + hc.y * 0.1) % 36;
+      // 2) Texture nuageuse étirée (quelques bancs discrets, jamais de boules)
+      const cRatio = count ? avgCloud / count / 100 : 0;
+      const pRatio = count ? avgPrecip / count : 0;
+      if (cRatio > 0.2 || pRatio > 0.05) {
+        const shiftX = (animationTime * 0.012) % 512;
         ctx.save();
-        ctx.globalAlpha = hc.alpha * 0.6;
-        ctx.drawImage(sprites.high, hc.x - 80 + drift, hc.y - 48, 160, 96);
-        ctx.restore();
-      }
-      for (const mc of midClouds) {
-        const drift = Math.sin(animationTime * 0.0004 + mc.x * 0.01) * 8;
-        ctx.save();
-        ctx.globalAlpha = mc.alpha * 0.72;
-        ctx.drawImage(sprites.mid, mc.x - 72 + drift, mc.y - 42, 144, 86);
-        ctx.restore();
-      }
-      for (const lc of lowClouds) {
-        const drift = Math.cos(animationTime * 0.0005 + lc.y * 0.01) * 6;
-        ctx.save();
-        ctx.globalAlpha = lc.alpha * 0.82;
-        ctx.drawImage(sprites.low, lc.x - 68 + drift, lc.y - 40, 136, 82);
+        ctx.globalAlpha = pRatio > 0.05 ? 0.36 : Math.min(0.42, cRatio * 0.45);
+        for (let x = topLeft.x - 512 + shiftX; x < topLeft.x + size.x + 512; x += 512) {
+          for (let y = topLeft.y - 256; y < topLeft.y + size.y + 256; y += 256) {
+            ctx.drawImage(cloudTexture, x, y, 512, 256);
+          }
+        }
         ctx.restore();
       }
 
-      // Gouttes de pluie bien visibles par-dessus les nuages
+      // 3) Gouttes de pluie bien visibles par-dessus
       for (const rn of rainyCells) {
-        ctx.save();
-        ctx.globalAlpha = 0.52;
-        ctx.drawImage(sprites.low, rn.x - 72, rn.y - 42, 144, 84);
-        ctx.restore();
-
         const dropPhase = (animationTime * 0.11 + rn.x * 0.19 + rn.y * 0.31) % 28;
         const drops = [
           [-9, dropPhase],
@@ -642,7 +620,6 @@
           const x1 = x0 - 4.5;
           const y1 = y0 + 11;
 
-          // Liseré sombre pour contraster sur les nuages clairs et gris
           ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
           ctx.lineWidth = 3.2;
           ctx.lineCap = 'round';
@@ -651,7 +628,6 @@
           ctx.lineTo(x1, y1);
           ctx.stroke();
 
-          // Goutte lumineuse bleu glacier / blanc
           ctx.strokeStyle = '#e0f2fe';
           ctx.lineWidth = 1.9;
           ctx.beginPath();
@@ -661,7 +637,7 @@
         }
       }
 
-      // Flèches de vent > 60 km/h sur la grille interpolée
+      // 4) Flèches de vent > 60 km/h
       for (const p of gridPoints) {
         const w = getWeatherAtPoint(p.lat, p.lon, selectedHour);
         if (w.windSpeed > 60) {
@@ -672,11 +648,11 @@
 
       ctx.restore();
 
-      // Contour départemental discret (sans lignes rouges internes)
+      // Contour départemental net
       ctx.save();
       ctx.translate(-topLeft.x, -topLeft.y);
       traceGardPolygon(ctx);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.9)';
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
       ctx.lineWidth = 2.6;
       ctx.lineJoin = 'round';
       ctx.stroke();
