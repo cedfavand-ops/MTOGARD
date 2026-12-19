@@ -162,7 +162,6 @@
     const tomorrowStr = tomorrow.toISOString().split('T')[0];
     dateInfoEl.textContent = `Prévisions pour demain (${tomorrow.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })})`;
 
-    // Grille allégée (4x4 = 16 points) pour un chargement rapide
     const gridLats = [43.55, 43.82, 44.10, 44.38];
     const gridLons = [3.40, 3.85, 4.30, 4.75];
     const gridPoints = [];
@@ -173,7 +172,7 @@
     }
 
     let gardGeoJson = null;
-    let weatherGridData = []; // { lat, lon, byHour: { 8: {...}, 12: {...}, 16: {...} } }
+    let weatherGridData = [];
 
     const weatherCanvas = document.createElement('canvas');
     weatherCanvas.style.position = 'absolute';
@@ -185,6 +184,35 @@
 
     const offscreen = document.createElement('canvas');
     const offCtx = offscreen.getContext('2d');
+
+    function extractHourlyValue(hData, prefix, hourIdx) {
+      const keys = Object.keys(hData)
+        .filter(k => k === prefix || k.startsWith(prefix + '_'))
+        .sort((a, b) => {
+          // Priorité : clé simple, puis ch1, puis ch2
+          const score = k => k === prefix ? 0 : k.includes('ch1') ? 1 : k.includes('ch2') ? 2 : 3;
+          return score(a) - score(b);
+        });
+      for (const k of keys) {
+        const val = hData[k]?.[hourIdx];
+        if (val !== null && val !== undefined && !Number.isNaN(val)) {
+          return Number(val);
+        }
+      }
+      return 0;
+    }
+
+    function updateWeatherSummary() {
+      if (!weatherGridData.length) return;
+      let cSum = 0, pMax = 0;
+      for (const p of weatherGridData) {
+        const h = p.byHour[selectedHour] || { cloud: 0, precip: 0 };
+        cSum += h.cloud;
+        if (h.precip > pMax) pMax = h.precip;
+      }
+      const cAvg = Math.round(cSum / weatherGridData.length);
+      statusEl.textContent = `${String(selectedHour).padStart(2, '0')}h00 — Nuages moy. : ${cAvg}% · Pluie max : ${pMax.toFixed(1)} mm`;
+    }
 
     function normalizeGeoJsonFeature(raw) {
       if (!raw || typeof raw !== 'object') return null;
@@ -237,8 +265,8 @@
         const w = 1 / (d2 * d2);
         const h = p.byHour[hour] || { cloud: 0, precip: 0 };
         wSum += w;
-        cloudSum += w * (h.cloud ?? 0);
-        precipSum += w * (h.precip ?? 0);
+        cloudSum += w * h.cloud;
+        precipSum += w * h.precip;
       }
       return {
         cloud: cloudSum / wSum,
@@ -293,7 +321,6 @@
         return;
       }
 
-      // Halo externe blanc façon plateau TV
       ctx.save();
       traceGardPolygon(ctx);
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
@@ -305,7 +332,6 @@
       traceGardPolygon(ctx);
       ctx.clip();
 
-      // 1) Fond dégradé lissé (bleu TV dégagé -> voile -> gris -> gris pluie)
       const scale = 28;
       const ow = Math.max(1, Math.ceil(size.x / scale));
       const oh = Math.max(1, Math.ceil(size.y / scale));
@@ -354,11 +380,10 @@
       ctx.drawImage(offscreen, topLeft.x, topLeft.y, size.x, size.y);
       ctx.restore();
 
-      // 2) Voile d'altitude
       for (const v of veilCells) {
         const drift = Math.sin(animationTime * 0.00035 + v.x * 0.008) * 12;
         const grad = ctx.createRadialGradient(v.x + drift, v.y, 4, v.x + drift, v.y, scale * 1.45);
-        grad.addColorStop(0, `rgba(255, 255, 255, ${0.22 * v.c})`);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${0.28 * v.c})`);
         grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -366,7 +391,6 @@
         ctx.fill();
       }
 
-      // 3) Nuages volumétriques
       ctx.save();
       ctx.shadowColor = 'rgba(15, 23, 42, 0.22)';
       ctx.shadowBlur = 12;
@@ -377,8 +401,8 @@
           cl.x + drift - 6, cl.y - 6, 4,
           cl.x + drift, cl.y, scale * 1.25
         );
-        grad.addColorStop(0, 'rgba(255, 255, 255, 0.85)');
-        grad.addColorStop(0.65, 'rgba(226, 232, 240, 0.62)');
+        grad.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
+        grad.addColorStop(0.65, 'rgba(226, 232, 240, 0.68)');
         grad.addColorStop(1, 'rgba(148, 163, 184, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -387,7 +411,6 @@
       }
       ctx.restore();
 
-      // 4) Pluie + gouttes animées
       for (const rn of rainyCells) {
         const grad = ctx.createRadialGradient(rn.x, rn.y - 6, 4, rn.x, rn.y, scale * 1.35);
         grad.addColorStop(0, `rgba(51, 65, 85, ${0.55 + rn.intensity * 0.25})`);
@@ -428,26 +451,30 @@
         }).addTo(map);
         map.fitBounds(borderLayer.getBounds(), { padding: [22, 22] });
 
-        statusEl.textContent = '2/4 Récupération ICON-CH1 (8h / 12h / 16h)...';
+        statusEl.textContent = '2/4 Récupération ICON-CH (8h / 12h / 16h)...';
         const latsParam = gridPoints.map(p => p.lat.toFixed(3)).join(',');
         const lonsParam = gridPoints.map(p => p.lon.toFixed(3)).join(',');
         const meteoUrl =
           `https://api.open-meteo.com/v1/meteoswiss?latitude=${latsParam}&longitude=${lonsParam}` +
-          `&hourly=cloud_cover,precipitation&models=icon_ch1,icon_ch2` +
+          `&hourly=cloud_cover,precipitation` +
           `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
 
         const meteoRes = await fetch(meteoUrl);
+        if (!meteoRes.ok) throw new Error(`API Open-Meteo (${meteoRes.status})`);
         const meteoJson = await meteoRes.json();
         const list = Array.isArray(meteoJson) ? meteoJson : [meteoJson];
 
-        // On ne conserve que les 3 échéances : 8h, 12h et 16h
         weatherGridData = list.map((item, idx) => {
           const hData = item?.hourly || {};
+          const times = hData.time || [];
           const byHour = {};
           for (const h of TARGET_HOURS) {
+            const hhStr = `${tomorrowStr}T${String(h).padStart(2, '0')}:00`;
+            const tIdx = times.indexOf(hhStr);
+            const useIdx = tIdx !== -1 ? tIdx : h;
             byHour[h] = {
-              cloud: hData.cloud_cover?.[h] ?? hData.cloud_cover_icon_ch1?.[h] ?? hData.cloud_cover_icon_ch2?.[h] ?? 0,
-              precip: hData.precipitation?.[h] ?? hData.precipitation_icon_ch1?.[h] ?? hData.precipitation_icon_ch2?.[h] ?? 0
+              cloud: extractHourlyValue(hData, 'cloud_cover', useIdx),
+              precip: extractHourlyValue(hData, 'precipitation', useIdx)
             };
           }
           return {
@@ -457,6 +484,7 @@
           };
         });
 
+        updateWeatherSummary();
         requestAnimationFrame(animate);
 
         statusEl.textContent = '3/4 Chargement des communes (> 200 hab.)...';
@@ -531,8 +559,7 @@
           }).addTo(map);
         }
 
-        statusEl.textContent = `Prêt — ${communes.length} communes (> 200 hab.) · 8h / 12h / 16h`;
-        setTimeout(() => { statusEl.style.opacity = '0.8'; }, 4000);
+        updateWeatherSummary();
       } catch (err) {
         console.error(err);
         statusEl.textContent = 'Erreur de chargement : ' + err.message;
@@ -544,6 +571,7 @@
         document.querySelectorAll('.hour-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         selectedHour = parseInt(btn.dataset.hour, 10);
+        updateWeatherSummary();
         renderWeather();
       });
     });
