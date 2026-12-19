@@ -116,7 +116,7 @@
       line-height: 1.65;
       backdrop-filter: blur(6px);
       box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
-      min-width: 215px;
+      min-width: 225px;
     }
     .legend-item { display: flex; align-items: center; gap: 8px; }
     .swatch {
@@ -191,6 +191,7 @@
     let selectedHour = 12;
     let mapMode = 'sky'; // 'sky' | 'tn' | 'tx'
     let sourceLabel = '50/50 AROME 1.3km + ICON-CH1';
+    let tempRange = { min: -2, max: 22 };
 
     const map = L.map('map', {
       center: [43.98, 4.18],
@@ -220,23 +221,25 @@
           <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#38bdf8,#0ea5e9);"></span> Ciel bleu vif</div>
           <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#ffffff,#e2e8f0);"></span> Cirrus / Cumulus / Stratus blancs</div>
           <div class="legend-item"><span class="swatch" style="background:#cbd5e1;"></span> Brouillard / Couvert clair</div>
-          <div class="legend-item"><span class="swatch" style="background:#334155;"></span> Cumulonimbus / Pluie (4 niv.)</div>
+          <div class="legend-item"><span class="swatch" style="background:#334155;"></span> Pluie (4 niv.) / Neige / Orage</div>
+          <div class="legend-item"><span class="swatch" style="background:#facc15;"></span> Éclairs / Orage</div>
           <div class="legend-item"><span class="swatch" style="background:#ef4444;border-radius:50%;"></span> Vent &gt; 60 km/h</div>
-          <div class="legend-item"><span class="swatch" style="background:#f97316;"></span> Routes principales</div>
         `;
       } else {
         const title = mapMode === 'tn' ? 'Températures minimales (Tn)' : 'Températures maximales (Tx)';
+        const { min, max } = tempRange;
+        const q1 = (min + (max - min) * 0.25).toFixed(1);
+        const q2 = (min + (max - min) * 0.50).toFixed(1);
+        const q3 = (min + (max - min) * 0.75).toFixed(1);
         legendDiv.innerHTML = `
           <strong>${title}</strong>
           <div class="temp-ramp"></div>
           <div class="temp-ticks">
-            <span>-5°C</span>
-            <span>0°C</span>
-            <span>5°C</span>
-            <span>10°C</span>
-            <span>15°C</span>
-            <span>20°C</span>
-            <span>25°C+</span>
+            <span>${min.toFixed(1)}°C</span>
+            <span>${q1}°</span>
+            <span>${q2}°</span>
+            <span>${q3}°</span>
+            <span>${max.toFixed(1)}°C</span>
           </div>
         `;
       }
@@ -319,7 +322,7 @@
       cumulus: buildCloudTexture({ sx: 6.5, sy: 7.5, threshold: 0.42, rgb: [255, 255, 255], maxAlpha: 255 }),
       stratus: buildCloudTexture({ sx: 4.5, sy: 12, threshold: 0.34, rgb: [240, 246, 252], maxAlpha: 235, streak: true }),
       fog: buildCloudTexture({ sx: 3.0, sy: 4.0, threshold: 0.2, rgb: [245, 249, 253], maxAlpha: 205 }),
-      cumulonimbus: buildCloudTexture({ sx: 5.5, sy: 6.0, threshold: 0.38, rgb: [68, 80, 96], maxAlpha: 235 })
+      cumulonimbus: buildCloudTexture({ sx: 5.5, sy: 6.0, threshold: 0.38, rgb: [58, 68, 84], maxAlpha: 245 })
     };
 
     function extractHourlyValue(hData, prefix, hourIdx, preferredTokens = []) {
@@ -365,6 +368,9 @@
             mid: extractHourlyValue(hData, 'cloud_cover_mid', tIdx, preferredTokens),
             high: extractHourlyValue(hData, 'cloud_cover_high', tIdx, preferredTokens),
             precip: extractHourlyValue(hData, 'precipitation', tIdx, preferredTokens),
+            snowfall: extractHourlyValue(hData, 'snowfall', tIdx, preferredTokens),
+            weatherCode: extractHourlyValue(hData, 'weather_code', tIdx, preferredTokens),
+            cape: extractHourlyValue(hData, 'cape', tIdx, preferredTokens),
             temp: extractHourlyValue(hData, 'temperature_2m', tIdx, preferredTokens),
             tn: Number(dayMin),
             tx: Number(dayMax),
@@ -405,7 +411,7 @@
     async function fetchWeatherGrid() {
       const latsParam = gridPoints.map(p => p.lat.toFixed(3)).join(',');
       const lonsParam = gridPoints.map(p => p.lon.toFixed(3)).join(',');
-      const hourlyFields = 'temperature_2m,relative_humidity_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,wind_speed_10m,wind_direction_10m';
+      const hourlyFields = 'temperature_2m,relative_humidity_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,snowfall,weather_code,cape,wind_speed_10m,wind_direction_10m';
       const dailyFields = 'temperature_2m_min,temperature_2m_max';
 
       const aromeUrl =
@@ -459,6 +465,9 @@
               mid: d.mid ?? c * 0.5,
               high: d.high ?? c * 0.6,
               precip: d.precip ?? 0,
+              snowfall: d.snowfall ?? 0,
+              weatherCode: d.weatherCode ?? 0,
+              cape: d.cape ?? 0,
               temp: d.temp ?? 12,
               tn: d.tn ?? 6,
               tx: d.tx ?? 16,
@@ -485,6 +494,9 @@
             mid: blendField(a.mid, s.mid) ?? cloud * 0.5,
             high: blendField(a.high, s.high) ?? cloud * 0.6,
             precip: blendField(a.precip, s.precip) ?? 0,
+            snowfall: blendField(a.snowfall, s.snowfall) ?? 0,
+            weatherCode: Math.round(blendField(a.weatherCode, s.weatherCode) ?? 0),
+            cape: blendField(a.cape, s.cape) ?? 0,
             temp: blendField(a.temp, s.temp) ?? 12,
             tn: blendField(a.tn, s.tn) ?? 6,
             tx: blendField(a.tx, s.tx) ?? 16,
@@ -497,19 +509,47 @@
       });
     }
 
+    function recomputeTempRange() {
+      if (!weatherGridData.length) return;
+      const key = mapMode === 'tn' ? 'tn' : 'tx';
+      let minV = Infinity, maxV = -Infinity;
+      for (const p of weatherGridData) {
+        const h = p.byHour[selectedHour];
+        if (!h) continue;
+        const v = h[key];
+        if (Number.isFinite(v)) {
+          if (v < minV) minV = v;
+          if (v > maxV) maxV = v;
+        }
+      }
+      if (!Number.isFinite(minV) || !Number.isFinite(maxV)) {
+        tempRange = { min: 0, max: 20 };
+        return;
+      }
+      if (maxV - minV < 1.5) {
+        minV -= 1;
+        maxV += 1;
+      }
+      tempRange = { min: minV, max: maxV };
+    }
+
     function getWeatherAtPoint(lat, lon, hour) {
-      let wSum = 0, cloudSum = 0, lowSum = 0, midSum = 0, highSum = 0, precipSum = 0, tempSum = 0, tnSum = 0, txSum = 0, rhSum = 0;
+      let wSum = 0, cloudSum = 0, lowSum = 0, midSum = 0, highSum = 0;
+      let precipSum = 0, snowSum = 0, capeSum = 0, codeSum = 0, tempSum = 0, tnSum = 0, txSum = 0, rhSum = 0;
       let windSpeedSum = 0, windSin = 0, windCos = 0;
       for (const p of weatherGridData) {
         const d2 = (p.lat - lat) ** 2 + (p.lon - lon) ** 2 + 1e-6;
         const w = 1 / (d2 * d2);
-        const h = p.byHour[hour] || { cloud: 0, low: 0, mid: 0, high: 0, precip: 0, temp: 12, tn: 6, tx: 16, rh: 70, windSpeed: 0, windDir: 0 };
+        const h = p.byHour[hour] || { cloud: 0, low: 0, mid: 0, high: 0, precip: 0, snowfall: 0, weatherCode: 0, cape: 0, temp: 12, tn: 6, tx: 16, rh: 70, windSpeed: 0, windDir: 0 };
         wSum += w;
         cloudSum += w * h.cloud;
         lowSum += w * h.low;
         midSum += w * h.mid;
         highSum += w * h.high;
         precipSum += w * h.precip;
+        snowSum += w * h.snowfall;
+        capeSum += w * h.cape;
+        codeSum += w * h.weatherCode;
         tempSum += w * h.temp;
         tnSum += w * h.tn;
         txSum += w * h.tx;
@@ -526,6 +566,9 @@
         mid: midSum / wSum,
         high: highSum / wSum,
         precip: precipSum / wSum,
+        snowfall: snowSum / wSum,
+        weatherCode: codeSum / wSum,
+        cape: capeSum / wSum,
         temp: tempSum / wSum,
         tn: tnSum / wSum,
         tx: txSum / wSum,
@@ -537,32 +580,29 @@
 
     function lerp(a, b, t) { return a + (b - a) * t; }
 
-    // Dégradé fin continu de -5°C à 25°C
+    // Dégradé fin continu étalé entre tempRange.min et tempRange.max
     function tempToRgb(temp) {
       const stops = [
-        { t: -5, r: 49,  g: 46,  b: 129 }, // indigo froid
-        { t: 0,  r: 29,  g: 78,  b: 216 }, // bleu gel
-        { t: 5,  r: 14,  g: 165, b: 233 }, // bleu clair
-        { t: 10, r: 45,  g: 212, b: 191 }, // turquoise
-        { t: 14, r: 74,  g: 222, b: 128 }, // vert doux
-        { t: 18, r: 250, g: 204, b: 21  }, // jaune
-        { t: 22, r: 251, g: 146, b: 60  }, // orange
-        { t: 25, r: 220, g: 38,  b: 38  }  // rouge vif
+        { r: 49,  g: 46,  b: 129 }, // indigo
+        { r: 29,  g: 78,  b: 216 }, // bleu
+        { r: 14,  g: 165, b: 233 }, // bleu clair
+        { r: 45,  g: 212, b: 191 }, // turquoise
+        { r: 74,  g: 222, b: 128 }, // vert
+        { r: 250, g: 204, b: 21  }, // jaune
+        { r: 251, g: 146, b: 60  }, // orange
+        { r: 220, g: 38,  b: 38  }  // rouge
       ];
-      if (temp <= stops[0].t) return stops[0];
-      if (temp >= stops[stops.length - 1].t) return stops[stops.length - 1];
-      for (let i = 0; i < stops.length - 1; i++) {
-        const a = stops[i], b = stops[i + 1];
-        if (temp >= a.t && temp <= b.t) {
-          const k = (temp - a.t) / (b.t - a.t);
-          return {
-            r: Math.round(lerp(a.r, b.r, k)),
-            g: Math.round(lerp(a.g, b.g, k)),
-            b: Math.round(lerp(a.b, b.b, k))
-          };
-        }
-      }
-      return stops[0];
+      const span = Math.max(0.1, tempRange.max - tempRange.min);
+      const t = Math.max(0, Math.min(1, (temp - tempRange.min) / span));
+      const scaled = t * (stops.length - 1);
+      const i = Math.min(stops.length - 2, Math.floor(scaled));
+      const k = scaled - i;
+      const a = stops[i], b = stops[i + 1];
+      return {
+        r: Math.round(lerp(a.r, b.r, k)),
+        g: Math.round(lerp(a.g, b.g, k)),
+        b: Math.round(lerp(a.b, b.b, k))
+      };
     }
 
     function getRainTier(precip) {
@@ -573,27 +613,39 @@
       return 4;
     }
 
+    function isStormWeather(w) {
+      const c = Math.round(w.weatherCode);
+      return c === 95 || c === 96 || c === 99 || w.cape >= 800;
+    }
+
+    function isSnowWeather(w) {
+      const c = Math.round(w.weatherCode);
+      return w.snowfall >= 0.05 || (c >= 71 && c <= 77) || c === 85 || c === 86 || (w.precip >= 0.05 && w.temp <= 1.5);
+    }
+
     function updateWeatherSummary() {
       if (!weatherGridData.length) return;
-      let cSum = 0, pMax = 0, tSum = 0, tnSum = 0, txSum = 0, wMax = 0;
+      let cSum = 0, pMax = 0, tSum = 0, tnSum = 0, txSum = 0, wMax = 0, hasStorm = false, hasSnow = false;
       for (const p of weatherGridData) {
-        const h = p.byHour[selectedHour] || { cloud: 0, precip: 0, temp: 12, tn: 6, tx: 16, windSpeed: 0 };
+        const h = p.byHour[selectedHour] || { cloud: 0, precip: 0, snowfall: 0, weatherCode: 0, cape: 0, temp: 12, tn: 6, tx: 16, windSpeed: 0 };
         cSum += h.cloud;
         tSum += h.temp;
         tnSum += h.tn;
         txSum += h.tx;
         if (h.precip > pMax) pMax = h.precip;
         if (h.windSpeed > wMax) wMax = h.windSpeed;
+        if (isStormWeather(h)) hasStorm = true;
+        if (isSnowWeather(h)) hasSnow = true;
       }
       const hh = String(selectedHour).padStart(2, '0');
       if (mapMode === 'tn') {
-        statusEl.textContent = `${hh}h00 · Tn moy. ${Math.round(tnSum / weatherGridData.length)}°C (${sourceLabel})`;
+        statusEl.textContent = `${hh}h00 · Tn moy. ${Math.round(tnSum / weatherGridData.length)}°C (${tempRange.min.toFixed(1)}° à ${tempRange.max.toFixed(1)}°)`;
       } else if (mapMode === 'tx') {
-        statusEl.textContent = `${hh}h00 · Tx moy. ${Math.round(txSum / weatherGridData.length)}°C (${sourceLabel})`;
+        statusEl.textContent = `${hh}h00 · Tx moy. ${Math.round(txSum / weatherGridData.length)}°C (${tempRange.min.toFixed(1)}° à ${tempRange.max.toFixed(1)}°)`;
       } else {
         const tierNames = ['Sec', 'Bruine', 'Pluie mod.', 'Pluie forte', 'Averse'];
-        const tier = tierNames[getRainTier(pMax)];
-        statusEl.textContent = `${hh}h00 — ${Math.round(tSum / weatherGridData.length)}°C · Nuages : ${Math.round(cSum / weatherGridData.length)}% · ${tier} (${pMax.toFixed(1)} mm) · Vent max : ${Math.round(wMax)} km/h`;
+        const phen = hasStorm ? 'Orage' : hasSnow ? 'Neige' : tierNames[getRainTier(pMax)];
+        statusEl.textContent = `${hh}h00 — ${Math.round(tSum / weatherGridData.length)}°C · Nuages : ${Math.round(cSum / weatherGridData.length)}% · ${phen} (${pMax.toFixed(1)} mm) · Vent max : ${Math.round(wMax)} km/h`;
       }
     }
 
@@ -740,6 +792,53 @@
       }
     }
 
+    function drawSnowForCell(cell) {
+      const { x, y } = cell;
+      const span = 28;
+      const phase = (animationTime * 0.032 + x * 0.17 + y * 0.29) % span;
+      const flakes = [
+        [-8, phase, 2.2],
+        [4, (phase + 11) % span, 2.8],
+        [11, (phase + 20) % span, 1.8]
+      ];
+      for (const [ox, ph, r] of flakes) {
+        const sway = Math.sin(animationTime * 0.003 + y * 0.05) * 3.5;
+        const fx = x + ox + sway;
+        const fy = y + ph - span * 0.5;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+        ctx.beginPath();
+        ctx.arc(fx + 0.7, fy + 0.7, r + 0.6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(fx, fy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawLightningBolt(x, y, seed) {
+      ctx.save();
+      ctx.strokeStyle = '#fef08a';
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 14;
+      ctx.lineWidth = 3.2;
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      let cx = x, cy = y - 22;
+      ctx.moveTo(cx, cy);
+      for (let i = 0; i < 4; i++) {
+        cx += Math.sin(seed * 13.7 + i * 7.1) * 9;
+        cy += 11;
+        ctx.lineTo(cx, cy);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.restore();
+    }
+
     function drawWindArrow(x, y, dirDeg, speedKmh) {
       const rad = ((dirDeg + 180) * Math.PI) / 180;
       ctx.save();
@@ -799,7 +898,7 @@
       ctx.clip();
 
       if (mapMode === 'tn' || mapMode === 'tx') {
-        const scale = 14; // dégradé fin continu
+        const scale = 14;
         const ow = Math.max(1, Math.ceil(size.x / scale));
         const oh = Math.max(1, Math.ceil(size.y / scale));
         offscreen.width = ow;
@@ -822,7 +921,6 @@
         ctx.drawImage(offscreen, topLeft.x, topLeft.y, size.x, size.y);
         ctx.restore();
       } else {
-        // Carte du ciel : conservée à l'identique
         const scale = 28;
         const ow = Math.max(1, Math.ceil(size.x / scale));
         const oh = Math.max(1, Math.ceil(size.y / scale));
@@ -831,6 +929,8 @@
 
         let avgHigh = 0, avgMid = 0, avgLow = 0, avgRh = 0, avgPrecip = 0, count = 0;
         const rainyCells = [];
+        const snowyCells = [];
+        const stormCells = [];
 
         for (let gx = 0; gx < ow; gx++) {
           for (let gy = 0; gy < oh; gy++) {
@@ -846,9 +946,18 @@
             avgPrecip += w.precip;
             count++;
 
+            const snow = isSnowWeather(w);
+            const storm = isStormWeather(w);
             const tier = getRainTier(w.precip);
             let r, g, b;
-            if (tier >= 3) {
+            if (storm) {
+              r = 49; g = 46; b = 82;
+              stormCells.push({ x: lx, y: ly });
+              if (tier >= 1) rainyCells.push({ x: lx, y: ly, tier: Math.max(tier, 3) });
+            } else if (snow) {
+              r = 186; g = 204; b = 224;
+              snowyCells.push({ x: lx, y: ly });
+            } else if (tier >= 3) {
               r = 68; g = 80; b = 98;
               rainyCells.push({ x: lx, y: ly, tier });
             } else if (tier >= 1) {
@@ -885,12 +994,31 @@
         if (rhAvg > 90 && pAvg < 0.1) {
           drawTiledTexture(cloudTextures.fog, (rhAvg - 90) * 0.05, 0.004, 15, topLeft, size, 'source-over');
         }
-        if (pAvg >= 0.5) {
-          drawTiledTexture(cloudTextures.cumulonimbus, Math.min(0.8, pAvg / 3.5), 0.015, 10, topLeft, size, 'source-over');
+        if (pAvg >= 0.5 || stormCells.length > 0) {
+          drawTiledTexture(cloudTextures.cumulonimbus, Math.min(0.85, Math.max(pAvg / 3.5, stormCells.length ? 0.65 : 0)), 0.015, 10, topLeft, size, 'source-over');
         }
 
         for (const cell of rainyCells) {
           drawRainForCell(cell);
+        }
+        for (const cell of snowyCells) {
+          drawSnowForCell(cell);
+        }
+
+        // Flash & éclairs périodiques sur les cellules orageuses
+        if (stormCells.length > 0) {
+          const cycle = (animationTime % 3200);
+          if (cycle < 180) {
+            ctx.save();
+            ctx.fillStyle = `rgba(254, 249, 195, ${0.22 * (1 - cycle / 180)})`;
+            ctx.fillRect(topLeft.x, topLeft.y, size.x, size.y);
+            ctx.restore();
+            const step = Math.max(1, Math.floor(stormCells.length / 4));
+            for (let i = 0; i < stormCells.length; i += step) {
+              const sc = stormCells[i];
+              drawLightningBolt(sc.x, sc.y, i + Math.floor(animationTime / 3200));
+            }
+          }
         }
 
         for (const p of gridPoints) {
@@ -955,6 +1083,8 @@
 
         statusEl.textContent = '2/4 Récupération des données météo...';
         weatherGridData = await fetchWeatherGrid();
+        recomputeTempRange();
+        renderLegend();
         updateWeatherSummary();
         requestAnimationFrame(animate);
 
@@ -1016,6 +1146,7 @@
         document.querySelectorAll('#mapControls .pill-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         mapMode = btn.dataset.mode;
+        recomputeTempRange();
         renderLegend();
         updateWeatherSummary();
         updateCommuneTemperatures();
@@ -1028,6 +1159,8 @@
         document.querySelectorAll('#hourControls .pill-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         selectedHour = parseInt(btn.dataset.hour, 10);
+        recomputeTempRange();
+        renderLegend();
         updateWeatherSummary();
         updateCommuneTemperatures();
         renderWeather();
