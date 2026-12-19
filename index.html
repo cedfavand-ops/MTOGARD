@@ -65,10 +65,11 @@
     }
     .status-badge {
       position: fixed; bottom: 16px; left: 16px;
-      background: rgba(15,23,42,0.9);
+      background: rgba(15,23,42,0.92);
       border: 1px solid #334155;
       padding: 6px 12px; border-radius: 999px;
       font-size: 12px; z-index: 1000;
+      max-width: calc(100vw - 32px);
     }
   </style>
 </head>
@@ -94,7 +95,6 @@
     const hourSlider = document.getElementById('hourSlider');
     const hourDisplay = document.getElementById('hourDisplay');
 
-    // Initialisation Leaflet
     const map = L.map('map', {
       center: [43.98, 4.18],
       zoom: 9,
@@ -102,13 +102,11 @@
       maxZoom: 13
     });
 
-    // Panes ordonnés : fond météo < frontière < routes < communes
     map.createPane('weatherPane').style.zIndex = 250;
     map.createPane('roadsPane').style.zIndex = 420;
     map.createPane('borderPane').style.zIndex = 440;
     map.createPane('communesPane').style.zIndex = 500;
 
-    // Légende
     const legend = L.control({ position: 'bottomright' });
     legend.onAdd = () => {
       const div = L.DomUtil.create('div', 'legend');
@@ -125,13 +123,11 @@
     };
     legend.addTo(map);
 
-    // Date de demain au format YYYY-MM-DD
     const tomorrow = new Date();
     tomorrow.setDate(tomorrow.getDate() + 1);
     const tomorrowStr = tomorrow.toISOString().split('T')[0];
     dateInfoEl.textContent = `Prévisions pour demain (${tomorrow.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })})`;
 
-    // Grille de points sur le Gard (bbox ~ 43.45 à 44.50 N, 3.25 à 4.85 E)
     const gridLats = [43.50, 43.68, 43.86, 44.04, 44.22, 44.40];
     const gridLons = [3.35, 3.63, 3.91, 4.19, 4.47, 4.75];
     const gridPoints = [];
@@ -142,10 +138,9 @@
     }
 
     let gardGeoJson = null;
-    let weatherGridData = []; // tableau de points avec données horaires
+    let weatherGridData = [];
     let selectedHour = 12;
 
-    // Création du canvas météo
     const weatherCanvas = document.createElement('canvas');
     weatherCanvas.style.position = 'absolute';
     weatherCanvas.style.top = '0';
@@ -154,21 +149,59 @@
     map.getPane('weatherPane').appendChild(weatherCanvas);
     const ctx = weatherCanvas.getContext('2d');
 
-    // Gouttes de pluie pré-générées pour l'animation
-    const raindrops = Array.from({ length: 160 }, () => ({
-      x: Math.random(),
-      y: Math.random(),
-      len: 8 + Math.random() * 10,
-      speed: 0.015 + Math.random() * 0.02
-    }));
+    function normalizeGeoJsonFeature(raw) {
+      if (!raw || typeof raw !== 'object') return null;
+      if (raw.type === 'Feature' && raw.geometry && Array.isArray(raw.geometry.coordinates)) {
+        return raw;
+      }
+      if (raw.type === 'FeatureCollection' && Array.isArray(raw.features)) {
+        const valid = raw.features.find(f => f?.geometry && Array.isArray(f.geometry.coordinates));
+        if (valid) return valid;
+      }
+      if (raw.contour && (raw.contour.type === 'Polygon' || raw.contour.type === 'MultiPolygon') && Array.isArray(raw.contour.coordinates)) {
+        return {
+          type: 'Feature',
+          properties: { code: raw.code || '30', nom: raw.nom || 'Gard' },
+          geometry: raw.contour
+        };
+      }
+      if ((raw.type === 'Polygon' || raw.type === 'MultiPolygon') && Array.isArray(raw.coordinates)) {
+        return {
+          type: 'Feature',
+          properties: { code: '30', nom: 'Gard' },
+          geometry: raw
+        };
+      }
+      return null;
+    }
+
+    async function fetchGardGeoJson() {
+      const endpoints = [
+        'https://geo.api.gouv.fr/departements/30?format=geojson',
+        'https://geo.api.gouv.fr/departements/30?fields=nom,code,contour',
+        'https://raw.githubusercontent.com/gregoiredavid/france-geojson/master/departements/30-gard/departement-30-gard.geojson'
+      ];
+
+      for (const url of endpoints) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const data = await res.json();
+          const feature = normalizeGeoJsonFeature(data);
+          if (feature) return feature;
+        } catch (_) {
+          // Essaie la source suivante
+        }
+      }
+      throw new Error('Impossible de récupérer un GeoJSON valide pour le Gard.');
+    }
 
     function getWeatherAtPoint(lat, lon, hourIdx) {
-      // Interpolation simple (plus proche voisin pondéré / IDW) sur les 36 points
       let wSum = 0, cloudSum = 0, cloudLowSum = 0, precipSum = 0;
       for (const p of weatherGridData) {
         const d2 = (p.lat - lat) ** 2 + (p.lon - lon) ** 2 + 1e-6;
         const w = 1 / (d2 * d2);
-        const h = p.hours[hourIdx] || p.hours[0];
+        const h = p.hours[hourIdx] || p.hours[0] || { cloud: 0, cloudLow: 0, precip: 0 };
         wSum += w;
         cloudSum += w * (h.cloud ?? 0);
         cloudLowSum += w * (h.cloudLow ?? 0);
@@ -182,10 +215,17 @@
     }
 
     function traceGardPolygon(context) {
-      if (!gardGeoJson) return;
+      const geom = gardGeoJson?.geometry;
+      if (!geom || !Array.isArray(geom.coordinates)) return;
+
+      const polygons =
+        geom.type === 'Polygon'
+          ? [geom.coordinates]
+          : geom.type === 'MultiPolygon'
+            ? geom.coordinates
+            : [];
+
       context.beginPath();
-      const geom = gardGeoJson.geometry || gardGeoJson.features?.[0]?.geometry;
-      const polygons = geom.type === 'Polygon' ? [geom.coordinates] : geom.coordinates;
       for (const poly of polygons) {
         for (const ring of poly) {
           ring.forEach(([lon, lat], i) => {
@@ -217,11 +257,9 @@
         return;
       }
 
-      // Découpe stricte sur le département du Gard
       traceGardPolygon(ctx);
       ctx.clip();
 
-      // 1) Fond bleu / gris interpolé par tuiles de canvas
       const step = 18;
       const bounds = map.getBounds();
       const nw = map.latLngToLayerPoint(bounds.getNorthWest());
@@ -236,7 +274,6 @@
           const w = getWeatherAtPoint(ll.lat, ll.lng, selectedHour);
 
           if (w.precip > 0.1) {
-            // Pluie -> fond gris foncé
             const intensity = Math.min(1, w.precip / 2);
             const r = Math.round(130 - intensity * 35);
             const g = Math.round(140 - intensity * 35);
@@ -244,7 +281,6 @@
             ctx.fillStyle = `rgb(${r},${g},${b})`;
             rainyCells.push({ x, y, step, intensity });
           } else {
-            // Ciel bleu -> voile blanc -> gris nuageux
             const c = Math.max(0, Math.min(1, w.cloud / 100));
             const r = Math.round(56 + c * (165 - 56));
             const g = Math.round(189 + c * (175 - 189));
@@ -258,7 +294,6 @@
         }
       }
 
-      // 2) Voile et nuages dessinés au-dessus du fond
       for (const cell of cloudyCells) {
         const drift = Math.sin(animationTime * 0.0005 + cell.x * 0.01) * 4;
         ctx.fillStyle = cell.cloud > 0.7
@@ -275,14 +310,12 @@
         ctx.fill();
       }
 
-      // 3) Nuages gris et gouttes animées si pluie
       for (const cell of rainyCells) {
         ctx.fillStyle = `rgba(71, 85, 105, ${0.35 + cell.intensity * 0.25})`;
         ctx.beginPath();
         ctx.ellipse(cell.x + step / 2, cell.y + step / 2, step * 0.9, step * 0.55, 0, 0, Math.PI * 2);
         ctx.fill();
 
-        // Gouttes de pluie
         ctx.strokeStyle = 'rgba(224, 242, 254, 0.85)';
         ctx.lineWidth = 1.3;
         const dropOffset = (animationTime * 0.06 + cell.x * 0.3 + cell.y * 0.5) % step;
@@ -303,12 +336,10 @@
       requestAnimationFrame(animate);
     }
 
-    // Chargement des données
     async function init() {
       try {
         statusEl.textContent = '1/4 Chargement des limites du Gard...';
-        const deptRes = await fetch('https://geo.api.gouv.fr/departements/30?format=geojson');
-        gardGeoJson = await deptRes.json();
+        gardGeoJson = await fetchGardGeoJson();
 
         const borderLayer = L.geoJSON(gardGeoJson, {
           pane: 'borderPane',
@@ -329,20 +360,27 @@
         const list = Array.isArray(meteoJson) ? meteoJson : [meteoJson];
 
         weatherGridData = list.map((item, idx) => {
-          const times = item.hourly.time || [];
+          const hData = item?.hourly || {};
+          const times = hData.time || [];
           const hours = times.map((_, h) => ({
-            cloud: item.hourly.cloud_cover?.[h] ?? item.hourly.cloud_cover_icon_ch1?.[h] ?? item.hourly.cloud_cover_icon_ch2?.[h] ?? 0,
-            cloudLow: item.hourly.cloud_cover_low?.[h] ?? 0,
-            precip: item.hourly.precipitation?.[h] ?? 0
+            cloud: hData.cloud_cover?.[h] ?? hData.cloud_cover_icon_ch1?.[h] ?? hData.cloud_cover_icon_ch2?.[h] ?? 0,
+            cloudLow: hData.cloud_cover_low?.[h] ?? hData.cloud_cover_low_icon_ch1?.[h] ?? 0,
+            precip: hData.precipitation?.[h] ?? hData.precipitation_icon_ch1?.[h] ?? hData.precipitation_icon_ch2?.[h] ?? 0
           }));
-          return { lat: gridPoints[idx].lat, lon: gridPoints[idx].lon, hours };
+          return {
+            lat: gridPoints[idx]?.lat ?? 43.98,
+            lon: gridPoints[idx]?.lon ?? 4.18,
+            hours
+          };
         });
 
         requestAnimationFrame(animate);
 
         statusEl.textContent = '3/4 Chargement des communes (> 200 hab.)...';
         const communesRes = await fetch('https://geo.api.gouv.fr/departements/30/communes?fields=nom,population,centre&format=json&geometry=centre');
-        const communes = (await communesRes.json()).filter(c => c.population > 200 && c.centre);
+        const communesRaw = await communesRes.json();
+        const communes = (Array.isArray(communesRaw) ? communesRaw : [])
+          .filter(c => c.population > 200 && c.centre?.coordinates);
 
         const communeMarkers = [];
         for (const c of communes) {
@@ -353,73 +391,4 @@
             pane: 'communesPane',
             radius: isMajor ? 5 : isMedium ? 3.2 : 2,
             fillColor: '#0f172a',
-            color: '#ffffff',
-            weight: isMajor ? 1.5 : 0.8,
-            fillOpacity: 0.9
-          }).addTo(map);
-          marker.bindPopup(`<strong>${c.nom}</strong><br>${c.population.toLocaleString('fr-FR')} hab.`);
-          communeMarkers.push({ marker, nom: c.nom, pop: c.population });
-        }
-
-        function updateLabels() {
-          const z = map.getZoom();
-          for (const cm of communeMarkers) {
-            const show =
-              (cm.pop >= 12000) ||
-              (z >= 10 && cm.pop >= 4000) ||
-              (z >= 11 && cm.pop >= 1500) ||
-              (z >= 12 && cm.pop > 200);
-            if (show && !cm.marker.getTooltip()) {
-              cm.marker.bindTooltip(cm.nom, {
-                permanent: true,
-                direction: 'top',
-                offset: [0, -4],
-                className: cm.pop >= 10000 ? 'commune-label' : 'commune-label small'
-              });
-            } else if (!show && cm.marker.getTooltip()) {
-              cm.marker.unbindTooltip();
-            }
-          }
-        }
-        map.on('zoomend', updateLabels);
-        updateLabels();
-
-        statusEl.textContent = '4/4 Chargement des routes principales (OpenStreetMap)...';
-        const overpassQuery = `[out:json][timeout:25];area["ref:INSEE"="30"]["admin_level"="6"]->.gard;way(area.gard)["highway"~"^(motorway|trunk|primary)$"];out geom;`;
-        const roadRes = await fetch('https://overpass-api.de/api/interpreter', {
-          method: 'POST',
-          body: 'data=' + encodeURIComponent(overpassQuery)
-        });
-        const roadData = await roadRes.json();
-
-        for (const el of roadData.elements || []) {
-          if (!el.geometry) continue;
-          const coords = el.geometry.map(pt => [pt.lat, pt.lon]);
-          const hw = el.tags?.highway;
-          L.polyline(coords, {
-            pane: 'roadsPane',
-            color: hw === 'motorway' ? '#ea580c' : hw === 'trunk' ? '#f59e0b' : '#fef08a',
-            weight: hw === 'motorway' ? 3.2 : hw === 'trunk' ? 2.4 : 1.6,
-            opacity: 0.92
-          }).addTo(map);
-        }
-
-        statusEl.textContent = `Prêt — ${communes.length} communes (> 200 hab.) affichées`;
-        setTimeout(() => { statusEl.style.opacity = '0.75'; }, 4000);
-      } catch (err) {
-        console.error(err);
-        statusEl.textContent = 'Erreur de chargement : ' + err.message;
-      }
-    }
-
-    hourSlider.addEventListener('input', (e) => {
-      selectedHour = parseInt(e.target.value, 10);
-      hourDisplay.textContent = `${String(selectedHour).padStart(2, '0')}h00`;
-      renderWeather();
-    });
-
-    map.on('moveend zoomend', renderWeather);
-    init();
-  </script>
-</body>
-</html>
+            color
