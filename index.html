@@ -9,7 +9,7 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #dbeafe;
+      background: #e2e8f0;
       color: #0f172a;
       height: 100vh;
       display: flex;
@@ -67,86 +67,81 @@
     #map {
       flex: 1;
       width: 100%;
-      background: radial-gradient(circle at 50% 40%, #bfdbfe 0%, #93c5fd 60%, #60a5fa 100%);
+      background: #dce6dc;
     }
     .commune-tag {
-      background: rgba(255, 255, 255, 0.96);
-      color: #334155;
-      border: 1.2px solid rgba(15, 23, 42, 0.24);
-      border-radius: 8px;
-      padding: 2px 7px;
-      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.26);
+      background: rgba(255, 255, 255, 0.95);
+      color: #0f172a;
+      border: 1px solid rgba(15, 23, 42, 0.35);
+      border-radius: 6px;
+      padding: 1.5px 6px;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.22);
       font-family: "Inter", system-ui, -apple-system, sans-serif;
-      font-size: 10.5px;
-      font-weight: 600;
+      font-size: 10px;
+      font-weight: 700;
       line-height: 1.15;
-      letter-spacing: -0.01em;
       white-space: nowrap;
       pointer-events: none;
     }
     .commune-tag.major {
-      font-size: 11.5px;
-      padding: 3px 9px;
-      border-width: 1.8px;
+      font-size: 11px;
+      padding: 2px 8px;
+      border-width: 1.5px;
     }
     .commune-tag.small {
-      font-size: 9.5px;
-      font-weight: 500;
-      padding: 1.5px 6px;
-      background: rgba(255, 255, 255, 0.9);
+      font-size: 9px;
+      font-weight: 600;
+      padding: 1px 5px;
+      background: rgba(255, 255, 255, 0.88);
     }
     .commune-tag .temp {
-      color: #b91c1c;
+      color: #991b1b;
       font-weight: 900;
-      font-size: 16.5px;
-      margin-left: 5px;
-      vertical-align: baseline;
+      font-size: 13px;
+      margin-left: 4px;
     }
     .commune-tag.tn .temp { color: #1d4ed8; }
     .commune-tag.tx .temp { color: #b91c1c; }
-    .commune-tag.major .temp { font-size: 19px; }
-    .commune-tag.small .temp { font-size: 14px; }
     .legend {
-      background: rgba(12, 74, 110, 0.94);
-      color: #f8fafc;
-      padding: 11px 14px;
-      border-radius: 10px;
-      border: 1px solid rgba(255, 255, 255, 0.3);
-      font-size: 12px;
-      line-height: 1.65;
+      background: rgba(255, 255, 255, 0.94);
+      color: #0f172a;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid rgba(15, 23, 42, 0.22);
+      font-size: 10.5px;
+      line-height: 1.25;
       backdrop-filter: blur(6px);
-      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
-      min-width: 260px;
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.2);
+      min-width: 132px;
+      max-height: 76vh;
+      overflow-y: auto;
     }
-    .legend-item { display: flex; align-items: center; gap: 8px; }
-    .swatch {
-      width: 15px; height: 15px; border-radius: 4px;
-      border: 1px solid rgba(255, 255, 255, 0.55);
-      display: inline-block;
+    .legend-title {
+      font-weight: 800;
+      font-size: 11px;
+      margin-bottom: 6px;
+      text-align: right;
+      color: #0f172a;
     }
-    .temp-ramp {
-      margin-top: 6px;
-      height: 14px;
-      border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.55);
-      background: linear-gradient(90deg,
-        #1e1b4b 0%,
-        #1d4ed8 14%,
-        #0284c7 28%,
-        #06b6d4 42%,
-        #10b981 56%,
-        #84cc16 68%,
-        #facc15 80%,
-        #f97316 90%,
-        #dc2626 100%
-      );
-    }
-    .temp-ticks {
+    .bin-row {
       display: flex;
-      justify-content: space-between;
-      font-size: 10px;
-      color: #e0f2fe;
-      margin-top: 3px;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      margin-bottom: 1.5px;
+    }
+    .bin-swatch {
+      width: 18px;
+      height: 10px;
+      border-radius: 1.5px;
+      border: 1px solid rgba(15, 23, 42, 0.22);
+      flex-shrink: 0;
+    }
+    .legend-item { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
+    .swatch {
+      width: 14px; height: 14px; border-radius: 3px;
+      border: 1px solid rgba(15, 23, 42, 0.25);
+      display: inline-block;
     }
     .status-badge {
       position: fixed; bottom: 16px; left: 16px;
@@ -191,7 +186,7 @@
     const TARGET_HOURS = [8, 12, 16];
     let selectedHour = 12;
     let mapMode = 'sky'; // 'sky' | 'tn' | 'tx'
-    let tempRange = { min: 0, max: 18, step: 1 };
+    let tempRange = { min: -2, max: 14, bins: 20 };
     let demProgress = 0;
 
     const map = L.map('map', {
@@ -201,11 +196,45 @@
       maxZoom: 13
     });
 
+    // Fond cartographique clair (OSM / Carto) pour le rendu type carte topo
+    map.createPane('baseTilePane').style.zIndex = 200;
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+      pane: 'baseTilePane',
+      subdomains: 'abcd',
+      maxZoom: 19,
+      opacity: 0.95,
+      attribution: '&copy; OpenStreetMap &copy; CARTO'
+    }).addTo(map);
+
     map.createPane('weatherPane').style.zIndex = 260;
     map.createPane('roadsCasingPane').style.zIndex = 410;
     map.createPane('roadsPane').style.zIndex = 425;
     map.createPane('borderPane').style.zIndex = 445;
     map.createPane('communesPane').style.zIndex = 500;
+
+    // Palette 20 classes fidèle à l'échelle (violet -> bleu -> cyan -> vert -> jaune -> orange -> rouge foncé)
+    const PALETTE_20 = [
+      [109, 40, 217],  // -2.0..-1.5 (violet)
+      [79,  70, 229],  // indigo
+      [37,  99, 235],  // bleu roi
+      [29,  155, 240], // bleu moyen
+      [14,  165, 233], // bleu ciel
+      [6,   182, 212], // cyan
+      [20,  184, 166], // turquoise
+      [16,  185, 129], // vert émeraude
+      [34,  197, 94],  // vert
+      [74,  222, 128], // vert clair
+      [132, 204, 22],  // lime
+      [163, 230, 53],  // jaune-vert
+      [220, 235, 45],  // jaune citron
+      [250, 204, 21],  // jaune
+      [245, 178, 28],  // ambre clair
+      [245, 158, 11],  // ambre
+      [249, 115, 22],  // orange
+      [234, 88,  12],  // orange foncé
+      [220, 38,  38],  // rouge
+      [185, 28,  28]   // rouge foncé
+    ];
 
     const legend = L.control({ position: 'bottomright' });
     const legendDiv = L.DomUtil.create('div', 'legend');
@@ -215,30 +244,38 @@
     };
     legend.addTo(map);
 
+    function getBinBounds() {
+      const { min, max, bins } = tempRange;
+      const step = (max - min) / bins;
+      const bounds = [];
+      for (let i = 0; i < bins; i++) {
+        bounds.push({
+          low: min + i * step,
+          high: min + (i + 1) * step,
+          rgb: PALETTE_20[Math.min(PALETTE_20.length - 1, Math.floor((i / bins) * PALETTE_20.length))]
+        });
+      }
+      return bounds;
+    }
+
     function renderLegend() {
       if (mapMode === 'sky') {
         legendDiv.innerHTML = `
-          <strong>Carte du ciel</strong>
-          <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#38bdf8,#0ea5e9);"></span> Ciel bleu vif</div>
-          <div class="legend-item"><span class="swatch" style="background:linear-gradient(180deg,#ffffff,#e2e8f0);"></span> Cirrus / Cumulus / Stratus blancs</div>
-          <div class="legend-item"><span class="swatch" style="background:#cbd5e1;"></span> Brouillard / Couvert clair</div>
-          <div class="legend-item"><span class="swatch" style="background:#334155;"></span> Pluie (4 niv.) / Neige / Orage</div>
+          <div class="legend-title">Carte du ciel</div>
+          <div class="legend-item"><span class="swatch" style="background:#0ea5e9;"></span> Ciel bleu vif</div>
+          <div class="legend-item"><span class="swatch" style="background:#e2e8f0;"></span> Nuages blancs</div>
+          <div class="legend-item"><span class="swatch" style="background:#475569;"></span> Pluie / Neige</div>
           <div class="legend-item"><span class="swatch" style="background:#facc15;"></span> Éclairs / Orage</div>
           <div class="legend-item"><span class="swatch" style="background:#ef4444;border-radius:50%;"></span> Vent &gt; 60 km/h</div>
         `;
       } else {
-        const title = mapMode === 'tn' ? 'Tn' : 'Tx';
-        const { min, max, step } = tempRange;
-        const labels = [];
-        for (let i = 0; i < 5; i++) {
-          const v = min + ((max - min) * i) / 4;
-          labels.push(`<span>${v.toFixed(1)}°</span>`);
-        }
-        legendDiv.innerHTML = `
-          <strong>${title} · MNT 1 km (${Math.round(demProgress * 100)}%) · Bandes ${step}°C</strong>
-          <div class="temp-ramp"></div>
-          <div class="temp-ticks">${labels.join('')}</div>
-        `;
+        const label = mapMode === 'tn' ? 'Tn (°C)' : 'Tx (°C)';
+        const bounds = getBinBounds().slice().reverse();
+        const rows = bounds.map(b => {
+          const [r, g, bl] = b.rgb;
+          return `<div class="bin-row"><span>${b.low.toFixed(1)} – ${b.high.toFixed(1)}</span><span class="bin-swatch" style="background:rgb(${r},${g},${bl});"></span></div>`;
+        }).join('');
+        legendDiv.innerHTML = `<div class="legend-title">${label}</div>${rows}`;
       }
     }
 
@@ -247,12 +284,10 @@
     const tomorrowStr = tomorrow.toISOString().split('T')[0];
     dateInfoEl.textContent = `Prévisions pour demain (${tomorrow.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })})`;
 
-    // Grille météo 8x7 (56 points)
     const gridLats = [43.48, 43.64, 43.80, 43.96, 44.12, 44.28, 44.44];
     const gridLons = [3.32, 3.53, 3.74, 3.95, 4.16, 4.37, 4.58, 4.82];
     const gridPoints = gridLats.flatMap(lat => gridLons.map(lon => ({ lat, lon })));
 
-    // Grille MNT ~1 km sur le Gard : 112 cols x 96 rows = 10 752 points
     const demCols = 112, demRows = 96;
     const demLatMin = 43.44, demLatMax = 44.56;
     const demLonMin = 3.22, demLonMax = 4.88;
@@ -272,7 +307,6 @@
     map.getPane('weatherPane').appendChild(weatherCanvas);
     const ctx = weatherCanvas.getContext('2d');
 
-    // Canvas raster MNT 1km offscreen (1:1 avec la grille DEM)
     const demCanvas = document.createElement('canvas');
     demCanvas.width = demCols;
     demCanvas.height = demRows;
@@ -289,40 +323,33 @@
     function smoothNoise(x, y) {
       const xi = Math.floor(x), yi = Math.floor(y);
       const xf = x - xi, yf = y - yi;
-      const u = xf * xf * (3 - 2 * xf);
-      const v = yf * yf * (3 - 2 * yf);
-      const a = hash2(xi, yi), b = hash2(xi + 1, yi);
-      const c = hash2(xi, yi + 1), d = hash2(xi + 1, yi + 1);
-      return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+      const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
+      return (
+        (hash2(xi, yi) * (1 - u) + hash2(xi + 1, yi) * u) * (1 - v) +
+        (hash2(xi, yi + 1) * (1 - u) + hash2(xi + 1, yi + 1) * u) * v
+      );
     }
     function fbm(x, y, octaves = 4) {
       let val = 0, amp = 0.5, freq = 1;
       for (let i = 0; i < octaves; i++) {
         val += amp * smoothNoise(x * freq, y * freq);
-        freq *= 2.05;
-        amp *= 0.5;
+        freq *= 2.05; amp *= 0.5;
       }
       return val;
     }
 
     function buildCloudTexture({ sx, sy, threshold, rgb, maxAlpha, streak = false }) {
       const c = document.createElement('canvas');
-      c.width = 512;
-      c.height = 256;
+      c.width = 512; c.height = 256;
       const tCtx = c.getContext('2d');
       const img = tCtx.createImageData(c.width, c.height);
       for (let y = 0; y < c.height; y++) {
         for (let x = 0; x < c.width; x++) {
-          const nx = (x / c.width) * sx;
-          const ny = (y / c.height) * sy;
-          const n = fbm(streak ? nx * 0.6 : nx, streak ? ny * 2.4 : ny, 4);
+          const n = fbm(streak ? (x / c.width) * sx * 0.6 : (x / c.width) * sx, streak ? (y / c.height) * sy * 2.4 : (y / c.height) * sy, 4);
           const ridge = Math.max(0, (n - threshold) / (1 - threshold));
-          const alpha = Math.min(255, Math.round(Math.pow(ridge, 1.15) * maxAlpha));
           const idx = (y * c.width + x) * 4;
-          img.data[idx] = rgb[0];
-          img.data[idx + 1] = rgb[1];
-          img.data[idx + 2] = rgb[2];
-          img.data[idx + 3] = alpha;
+          img.data[idx] = rgb[0]; img.data[idx + 1] = rgb[1]; img.data[idx + 2] = rgb[2];
+          img.data[idx + 3] = Math.min(255, Math.round(Math.pow(ridge, 1.15) * maxAlpha));
         }
       }
       tCtx.putImageData(img, 0, 0);
@@ -366,27 +393,18 @@
         for (let i = 0; i < arr.length; i++) demElevations[i] = arr[i];
         demProgress = 1;
         return true;
-      } catch (_) {
-        return false;
-      }
+      } catch (_) { return false; }
     }
 
     function saveDemCache() {
-      try {
-        localStorage.setItem(DEM_CACHE_KEY, JSON.stringify(Array.from(demElevations)));
-      } catch (_) {}
+      try { localStorage.setItem(DEM_CACHE_KEY, JSON.stringify(Array.from(demElevations))); } catch (_) {}
     }
 
     async function fetchDem1kmParallel() {
       if (loadDemCache()) {
-        recomputeTempRange();
-        rebuildDemRaster();
-        renderLegend();
-        updateCommuneTemperatures();
-        renderWeather();
+        recomputeTempRange(); rebuildDemRaster(); renderLegend(); updateCommuneTemperatures(); renderWeather();
         return;
       }
-
       const batches = [];
       const batchSize = 100;
       let curLats = [], curLons = [], curIdx = [];
@@ -394,23 +412,16 @@
         const lat = demLatMin + ((demLatMax - demLatMin) * r) / (demRows - 1);
         for (let c = 0; c < demCols; c++) {
           const lon = demLonMin + ((demLonMax - demLonMin) * c) / (demCols - 1);
-          curLats.push(lat.toFixed(4));
-          curLons.push(lon.toFixed(4));
-          curIdx.push(r * demCols + c);
+          curLats.push(lat.toFixed(4)); curLons.push(lon.toFixed(4)); curIdx.push(r * demCols + c);
           if (curLats.length === batchSize) {
             batches.push({ lats: curLats.join(','), lons: curLons.join(','), idx: curIdx });
             curLats = []; curLons = []; curIdx = [];
           }
         }
       }
-      if (curLats.length) {
-        batches.push({ lats: curLats.join(','), lons: curLons.join(','), idx: curIdx });
-      }
+      if (curLats.length) batches.push({ lats: curLats.join(','), lons: curLons.join(','), idx: curIdx });
 
-      let done = 0;
-      const concurrency = 6;
-      let cursor = 0;
-
+      let done = 0, cursor = 0;
       async function worker() {
         while (cursor < batches.length) {
           const b = batches[cursor++];
@@ -419,41 +430,27 @@
             if (res.ok) {
               const json = await res.json();
               const elevs = Array.isArray(json.elevation) ? json.elevation : [];
-              for (let k = 0; k < elevs.length; k++) {
-                if (Number.isFinite(elevs[k])) demElevations[b.idx[k]] = elevs[k];
-              }
+              for (let k = 0; k < elevs.length; k++) if (Number.isFinite(elevs[k])) demElevations[b.idx[k]] = elevs[k];
             }
           } catch (_) {}
           done++;
           demProgress = done / batches.length;
           if (done % 12 === 0 || done === batches.length) {
             statusEl.textContent = `MNT 1 km : ${done}/${batches.length} lots (${Math.round(demProgress * 100)}%)`;
-            recomputeTempRange();
-            rebuildDemRaster();
-            renderLegend();
-            updateCommuneTemperatures();
-            renderWeather();
+            recomputeTempRange(); rebuildDemRaster(); renderLegend(); updateCommuneTemperatures(); renderWeather();
           }
         }
       }
-
-      await Promise.all(Array.from({ length: concurrency }, worker));
+      await Promise.all(Array.from({ length: 6 }, worker));
       saveDemCache();
-      recomputeTempRange();
-      rebuildDemRaster();
-      renderLegend();
-      updateWeatherSummary();
-      updateCommuneTemperatures();
-      renderWeather();
+      recomputeTempRange(); rebuildDemRaster(); renderLegend(); updateWeatherSummary(); updateCommuneTemperatures(); renderWeather();
     }
 
     function extractHourlyValue(hData, prefix, hourIdx, preferredTokens = []) {
       const keys = Object.keys(hData).filter(k => k === prefix || k.startsWith(prefix + '_'));
       keys.sort((a, b) => {
         const score = k => {
-          for (let i = 0; i < preferredTokens.length; i++) {
-            if (k.includes(preferredTokens[i])) return i;
-          }
+          for (let i = 0; i < preferredTokens.length; i++) if (k.includes(preferredTokens[i])) return i;
           return k === prefix ? preferredTokens.length : preferredTokens.length + 1;
         };
         return score(a) - score(b);
@@ -475,7 +472,6 @@
         const tempsAll = (hData.temperature_2m || []).filter(v => v !== null && v !== undefined && !Number.isNaN(Number(v))).map(Number);
         const dayMin = dData.temperature_2m_min?.[0] ?? (tempsAll.length ? Math.min(...tempsAll) : 6);
         const dayMax = dData.temperature_2m_max?.[0] ?? (tempsAll.length ? Math.max(...tempsAll) : 16);
-
         const times = hData.time || [];
         const byHour = {};
         for (const h of TARGET_HOURS) {
@@ -493,8 +489,7 @@
             weatherCode: extractHourlyValue(hData, 'weather_code', tIdx, preferredTokens),
             cape: extractHourlyValue(hData, 'cape', tIdx, preferredTokens),
             temp: extractHourlyValue(hData, 'temperature_2m', tIdx, preferredTokens),
-            tn: Number(dayMin),
-            tx: Number(dayMax),
+            tn: Number(dayMin), tx: Number(dayMax),
             rh: extractHourlyValue(hData, 'relative_humidity_2m', tIdx, preferredTokens),
             windSpeed: extractHourlyValue(hData, 'wind_speed_10m', tIdx, preferredTokens),
             windDir: extractHourlyValue(hData, 'wind_direction_10m', tIdx, preferredTokens)
@@ -509,21 +504,16 @@
       const hasA = a !== null && a !== undefined && !Number.isNaN(Number(a));
       const hasB = b !== null && b !== undefined && !Number.isNaN(Number(b));
       if (hasA && hasB) return 0.5 * Number(a) + 0.5 * Number(b);
-      if (hasA) return Number(a);
-      if (hasB) return Number(b);
-      return null;
+      return hasA ? Number(a) : hasB ? Number(b) : null;
     }
 
     function blendWindDir(dirA, speedA, dirB, speedB) {
       const hasA = dirA !== null && dirA !== undefined;
       const hasB = dirB !== null && dirB !== undefined;
       if (hasA && hasB) {
-        const wA = Math.max(0.1, Number(speedA ?? 1));
-        const wB = Math.max(0.1, Number(speedB ?? 1));
-        const radA = (Number(dirA) * Math.PI) / 180;
-        const radB = (Number(dirB) * Math.PI) / 180;
-        const x = wA * Math.cos(radA) + wB * Math.cos(radB);
-        const y = wA * Math.sin(radA) + wB * Math.sin(radB);
+        const wA = Math.max(0.1, Number(speedA ?? 1)), wB = Math.max(0.1, Number(speedB ?? 1));
+        const x = wA * Math.cos((Number(dirA) * Math.PI) / 180) + wB * Math.cos((Number(dirB) * Math.PI) / 180);
+        const y = wA * Math.sin((Number(dirA) * Math.PI) / 180) + wB * Math.sin((Number(dirB) * Math.PI) / 180);
         return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
       }
       return hasA ? Number(dirA) : hasB ? Number(dirB) : 0;
@@ -535,78 +525,45 @@
       const hourlyFields = 'temperature_2m,relative_humidity_2m,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,precipitation,snowfall,weather_code,cape,wind_speed_10m,wind_direction_10m';
       const dailyFields = 'temperature_2m_min,temperature_2m_max';
 
-      const aromeUrl =
-        `https://api.open-meteo.com/v1/meteofrance?latitude=${latsParam}&longitude=${lonsParam}` +
-        `&hourly=${hourlyFields}&daily=${dailyFields}&models=arome_hd&wind_speed_unit=kmh` +
-        `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
-
-      const swissUrl =
-        `https://api.open-meteo.com/v1/meteoswiss?latitude=${latsParam}&longitude=${lonsParam}` +
-        `&hourly=${hourlyFields}&daily=${dailyFields}&models=icon_ch1,icon_ch2&wind_speed_unit=kmh` +
-        `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
+      const aromeUrl = `https://api.open-meteo.com/v1/meteofrance?latitude=${latsParam}&longitude=${lonsParam}&hourly=${hourlyFields}&daily=${dailyFields}&models=arome_hd&wind_speed_unit=kmh&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
+      const swissUrl = `https://api.open-meteo.com/v1/meteoswiss?latitude=${latsParam}&longitude=${lonsParam}&hourly=${hourlyFields}&daily=${dailyFields}&models=icon_ch1,icon_ch2&wind_speed_unit=kmh&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
 
       const [aromeRes, swissRes] = await Promise.allSettled([
         fetch(aromeUrl).then(r => r.ok ? r.json() : null),
         fetch(swissUrl).then(r => r.ok ? r.json() : null)
       ]);
 
-      const aromeParsed = aromeRes.status === 'fulfilled' && aromeRes.value
-        ? parseModelGrid(aromeRes.value, ['arome'])
-        : { points: [], nonNullCount: 0 };
+      const aromeParsed = aromeRes.status === 'fulfilled' && aromeRes.value ? parseModelGrid(aromeRes.value, ['arome']) : { points: [], nonNullCount: 0 };
+      const swissParsed = swissRes.status === 'fulfilled' && swissRes.value ? parseModelGrid(swissRes.value, ['ch1', 'ch2']) : { points: [], nonNullCount: 0 };
 
-      const swissParsed = swissRes.status === 'fulfilled' && swissRes.value
-        ? parseModelGrid(swissRes.value, ['ch1', 'ch2'])
-        : { points: [], nonNullCount: 0 };
-
-      const hasArome = aromeParsed.nonNullCount > 0;
-      const hasSwiss = swissParsed.nonNullCount > 0;
-
-      if (!hasArome && !hasSwiss) {
-        const fallbackUrl =
-          `https://api.open-meteo.com/v1/forecast?latitude=${latsParam}&longitude=${lonsParam}` +
-          `&hourly=${hourlyFields}&daily=${dailyFields}&models=icon_seamless&wind_speed_unit=kmh` +
-          `&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
-        const json2 = await (await fetch(fallbackUrl)).json();
-        const fb = parseModelGrid(json2, []);
+      if (!aromeParsed.nonNullCount && !swissParsed.nonNullCount) {
+        const fbUrl = `https://api.open-meteo.com/v1/forecast?latitude=${latsParam}&longitude=${lonsParam}&hourly=${hourlyFields}&daily=${dailyFields}&models=icon_seamless&wind_speed_unit=kmh&start_date=${tomorrowStr}&end_date=${tomorrowStr}&timezone=Europe%2FParis`;
+        const fb = parseModelGrid(await (await fetch(fbUrl)).json(), []);
         return fb.points.map(p => {
           const byHour = {};
           for (const h of TARGET_HOURS) {
-            const d = p.byHour[h];
-            const c = d.cloud ?? 0;
-            byHour[h] = {
-              cloud: c, low: d.low ?? c * 0.4, mid: d.mid ?? c * 0.5, high: d.high ?? c * 0.6,
-              precip: d.precip ?? 0, snowfall: d.snowfall ?? 0, weatherCode: d.weatherCode ?? 0,
-              cape: d.cape ?? 0, temp: d.temp ?? 12, tn: d.tn ?? 6, tx: d.tx ?? 16,
-              rh: d.rh ?? 70, windSpeed: d.windSpeed ?? 0, windDir: d.windDir ?? 0
-            };
+            const d = p.byHour[h]; const c = d.cloud ?? 0;
+            byHour[h] = { cloud: c, low: d.low ?? c * 0.4, mid: d.mid ?? c * 0.5, high: d.high ?? c * 0.6, precip: d.precip ?? 0, snowfall: d.snowfall ?? 0, weatherCode: d.weatherCode ?? 0, cape: d.cape ?? 0, temp: d.temp ?? 12, tn: d.tn ?? 6, tx: d.tx ?? 16, rh: d.rh ?? 70, windSpeed: d.windSpeed ?? 0, windDir: d.windDir ?? 0 };
           }
           return { lat: p.lat, lon: p.lon, elevation: p.elevation, byHour };
         });
       }
 
       return gridPoints.map((gp, idx) => {
-        const aPt = aromeParsed.points[idx];
-        const sPt = swissParsed.points[idx];
+        const aPt = aromeParsed.points[idx], sPt = swissParsed.points[idx];
         const elevation = blendField(aPt?.elevation, sPt?.elevation) ?? 150;
         const byHour = {};
         for (const h of TARGET_HOURS) {
-          const a = aPt?.byHour?.[h] || {};
-          const s = sPt?.byHour?.[h] || {};
+          const a = aPt?.byHour?.[h] || {}, s = sPt?.byHour?.[h] || {};
           const cloud = blendField(a.cloud, s.cloud) ?? 0;
+          const tn = blendField(a.tn, s.tn) ?? 6;
+          const tx = Math.max(tn, blendField(a.tx, s.tx) ?? 16);
           byHour[h] = {
-            cloud,
-            low: blendField(a.low, s.low) ?? cloud * 0.4,
-            mid: blendField(a.mid, s.mid) ?? cloud * 0.5,
-            high: blendField(a.high, s.high) ?? cloud * 0.6,
-            precip: blendField(a.precip, s.precip) ?? 0,
-            snowfall: blendField(a.snowfall, s.snowfall) ?? 0,
-            weatherCode: Math.round(blendField(a.weatherCode, s.weatherCode) ?? 0),
-            cape: blendField(a.cape, s.cape) ?? 0,
-            temp: blendField(a.temp, s.temp) ?? 12,
-            tn: blendField(a.tn, s.tn) ?? 6,
-            tx: blendField(a.tx, s.tx) ?? 16,
-            rh: blendField(a.rh, s.rh) ?? 70,
-            windSpeed: blendField(a.windSpeed, s.windSpeed) ?? 0,
+            cloud, low: blendField(a.low, s.low) ?? cloud * 0.4, mid: blendField(a.mid, s.mid) ?? cloud * 0.5, high: blendField(a.high, s.high) ?? cloud * 0.6,
+            precip: blendField(a.precip, s.precip) ?? 0, snowfall: blendField(a.snowfall, s.snowfall) ?? 0,
+            weatherCode: Math.round(blendField(a.weatherCode, s.weatherCode) ?? 0), cape: blendField(a.cape, s.cape) ?? 0,
+            temp: blendField(a.temp, s.temp) ?? 12, tn, tx,
+            rh: blendField(a.rh, s.rh) ?? 70, windSpeed: blendField(a.windSpeed, s.windSpeed) ?? 0,
             windDir: blendWindDir(a.windDir, a.windSpeed, s.windDir, s.windSpeed)
           };
         }
@@ -633,14 +590,15 @@
         windSin += w * Math.sin(rad); windCos += w * Math.cos(rad);
       }
       const meanElev = elevSum / wSum;
-      const lapseRate = hour === 8 ? -0.55 : -0.65;
-      const lapse = ((localElev - meanElev) / 100) * lapseRate;
+      const lapse = ((localElev - meanElev) / 100) * -0.65;
       const tempAdj = tempSum / wSum + lapse;
+      const tnAdj = tnSum / wSum + lapse;
+      const txAdj = Math.max(tnAdj, txSum / wSum + lapse);
       return {
         cloud: cloudSum / wSum, low: lowSum / wSum, mid: midSum / wSum, high: highSum / wSum,
         precip: precipSum / wSum, snowfall: tempAdj <= 1.5 ? snowSum / wSum : 0,
         weatherCode: codeSum / wSum, cape: capeSum / wSum,
-        temp: tempAdj, tn: tnSum / wSum + lapse, tx: txSum / wSum + lapse,
+        temp: tempAdj, tn: tnAdj, tx: txAdj,
         rh: rhSum / wSum, windSpeed: windSpeedSum / wSum,
         windDir: ((Math.atan2(windSin, windCos) * 180) / Math.PI + 360) % 360
       };
@@ -654,52 +612,25 @@
         const lat = demLatMin + ((demLatMax - demLatMin) * r) / (demRows - 1);
         for (let c = 0; c < demCols; c += 2) {
           const lon = demLonMin + ((demLonMax - demLonMin) * c) / (demCols - 1);
-          const w = getWeatherAtPoint(lat, lon, selectedHour);
-          const v = w[key];
-          if (Number.isFinite(v)) {
-            if (v < minV) minV = v;
-            if (v > maxV) maxV = v;
-          }
+          const v = getWeatherAtPoint(lat, lon, selectedHour)[key];
+          if (Number.isFinite(v)) { if (v < minV) minV = v; if (v > maxV) maxV = v; }
         }
       }
       if (!Number.isFinite(minV) || !Number.isFinite(maxV)) {
-        tempRange = { min: 0, max: 18, step: 1 };
+        tempRange = { min: -2, max: 14, bins: 20 };
         return;
       }
-      const span = maxV - minV;
-      const step = span <= 12 ? 0.5 : 1;
       minV = Math.floor(minV * 2) / 2;
       maxV = Math.ceil(maxV * 2) / 2;
-      tempRange = { min: minV, max: maxV, step };
+      if (maxV - minV < 2) { minV -= 1; maxV += 1; }
+      tempRange = { min: minV, max: maxV, bins: 20 };
     }
 
-    function lerp(a, b, t) { return a + (b - a) * t; }
-
-    function tempToRgb(temp) {
-      const stops = [
-        { r: 30,  g: 27,  b: 75  },
-        { r: 29,  g: 78,  b: 216 },
-        { r: 2,   g: 132, b: 199 },
-        { r: 6,   g: 182, b: 212 },
-        { r: 16,  g: 185, b: 129 },
-        { r: 132, g: 204, b: 22  },
-        { r: 250, g: 204, b: 21  },
-        { r: 249, g: 115, b: 22  },
-        { r: 220, g: 38,  b: 38  }
-      ];
-      const step = tempRange.step;
-      const quantized = Math.round(temp / step) * step;
-      const span = Math.max(0.1, tempRange.max - tempRange.min);
-      const t = Math.max(0, Math.min(1, (quantized - tempRange.min) / span));
-      const scaled = t * (stops.length - 1);
-      const i = Math.min(stops.length - 2, Math.floor(scaled));
-      const k = scaled - i;
-      const a = stops[i], b = stops[i + 1];
-      return {
-        r: Math.round(lerp(a.r, b.r, k)),
-        g: Math.round(lerp(a.g, b.g, k)),
-        b: Math.round(lerp(a.b, b.b, k))
-      };
+    function tempToBinRgb(temp) {
+      const { min, max, bins } = tempRange;
+      const ratio = Math.max(0, Math.min(0.9999, (temp - min) / Math.max(0.1, max - min)));
+      const idx = Math.min(PALETTE_20.length - 1, Math.floor(ratio * bins * (PALETTE_20.length / bins)));
+      return PALETTE_20[idx];
     }
 
     function rebuildDemRaster() {
@@ -714,21 +645,18 @@
           const idx = r * demCols + c;
           const elev = demElevations[idx] >= 0 ? demElevations[idx] : estimateFallbackElevation(lat, lon);
 
-          // Hillshade léger (lumière NO) pour révéler les vallées & crêtes
           const eW = demElevations[r * demCols + Math.max(0, c - 1)] >= 0 ? demElevations[r * demCols + Math.max(0, c - 1)] : elev;
           const eN = demElevations[Math.max(0, r - 1) * demCols + c] >= 0 ? demElevations[Math.max(0, r - 1) * demCols + c] : elev;
-          const dzdx = (elev - eW) / 1000;
-          const dzdy = (elev - eN) / 1000;
-          const shade = Math.max(-0.18, Math.min(0.18, (-dzdx * 0.65 - dzdy * 0.65) * 1.4));
+          const shade = Math.max(-28, Math.min(28, ((-((elev - eW) / 1000) - ((elev - eN) / 1000)) * 0.65) * 32));
 
           const w = getWeatherAtPoint(lat, lon, selectedHour);
-          const rgb = tempToRgb(w[key]);
+          const [br, bg, bb] = tempToBinRgb(w[key]);
 
           const p = idx * 4;
-          data[p]     = Math.max(0, Math.min(255, Math.round(rgb.r * (1 + shade))));
-          data[p + 1] = Math.max(0, Math.min(255, Math.round(rgb.g * (1 + shade))));
-          data[p + 2] = Math.max(0, Math.min(255, Math.round(rgb.b * (1 + shade))));
-          data[p + 3] = 255;
+          data[p]     = Math.max(0, Math.min(255, br + shade));
+          data[p + 1] = Math.max(0, Math.min(255, bg + shade));
+          data[p + 2] = Math.max(0, Math.min(255, bb + shade));
+          data[p + 3] = 205; // laisse transparaître le fond cartographique OSM/Carto
         }
       }
       demCtx.putImageData(demImgData, 0, 0);
@@ -741,16 +669,8 @@
       if (precip < 6.0) return 3;
       return 4;
     }
-
-    function isStormWeather(w) {
-      const c = Math.round(w.weatherCode);
-      return c === 95 || c === 96 || c === 99 || w.cape >= 800;
-    }
-
-    function isSnowWeather(w) {
-      const c = Math.round(w.weatherCode);
-      return (w.snowfall >= 0.1 || ((c >= 71 && c <= 77) || c === 85 || c === 86) && w.precip >= 0.1) && w.temp <= 1.5;
-    }
+    function isStormWeather(w) { const c = Math.round(w.weatherCode); return c === 95 || c === 96 || c === 99 || w.cape >= 800; }
+    function isSnowWeather(w) { const c = Math.round(w.weatherCode); return (w.snowfall >= 0.1 || ((c >= 71 && c <= 77) || c === 85 || c === 86) && w.precip >= 0.1) && w.temp <= 1.5; }
 
     function updateWeatherSummary() {
       if (!weatherGridData.length) return;
@@ -765,9 +685,9 @@
       }
       const hh = String(selectedHour).padStart(2, '0');
       if (mapMode === 'tn') {
-        statusEl.textContent = `${hh}h00 · Tn moy. ${Math.round(tnSum / weatherGridData.length)}°C (${tempRange.min.toFixed(1)}° à ${tempRange.max.toFixed(1)}°)`;
+        statusEl.textContent = `${hh}h00 · Tn ${tempRange.min.toFixed(1)}° à ${tempRange.max.toFixed(1)}°C (moy. ${Math.round(tnSum / weatherGridData.length)}°C)`;
       } else if (mapMode === 'tx') {
-        statusEl.textContent = `${hh}h00 · Tx moy. ${Math.round(txSum / weatherGridData.length)}°C (${tempRange.min.toFixed(1)}° à ${tempRange.max.toFixed(1)}°)`;
+        statusEl.textContent = `${hh}h00 · Tx ${tempRange.min.toFixed(1)}° à ${tempRange.max.toFixed(1)}°C (moy. ${Math.round(txSum / weatherGridData.length)}°C)`;
       } else {
         const tierNames = ['Sec', 'Bruine', 'Pluie mod.', 'Pluie forte', 'Averse'];
         const phen = hasStorm ? 'Orage' : hasSnow ? 'Neige' : tierNames[getRainTier(pMax)];
@@ -780,7 +700,7 @@
         const w = getWeatherAtPoint(cm.lat, cm.lon, selectedHour);
         const val = mapMode === 'tn' ? Math.round(w.tn) : mapMode === 'tx' ? Math.round(w.tx) : Math.round(w.temp);
         const prefix = mapMode === 'tn' ? 'Tn ' : mapMode === 'tx' ? 'Tx ' : '';
-        const html = `${cm.nom}<span class="temp">${prefix}${val}°C</span>`;
+        const html = `${cm.nom}<span class="temp">${prefix}${val}°</span>`;
         const cls = [
           cm.pop >= 10000 ? 'commune-tag major' : cm.pop >= 3000 ? 'commune-tag' : 'commune-tag small',
           mapMode === 'tn' ? 'tn' : mapMode === 'tx' ? 'tx' : ''
@@ -799,11 +719,7 @@
     function updateLabelsVisibility() {
       const z = map.getZoom();
       for (const cm of communeMarkers) {
-        const show =
-          (cm.pop >= 12000) ||
-          (z >= 10 && cm.pop >= 4000) ||
-          (z >= 11 && cm.pop >= 1500) ||
-          (z >= 12 && cm.pop > 200);
+        const show = (cm.pop >= 12000) || (z >= 10 && cm.pop >= 4000) || (z >= 11 && cm.pop >= 1500) || (z >= 12 && cm.pop > 200);
         const el = cm.marker.getTooltip()?.getElement();
         if (el) el.style.display = show ? 'block' : 'none';
       }
@@ -835,8 +751,7 @@
         try {
           const res = await fetch(url);
           if (!res.ok) continue;
-          const data = await res.json();
-          const feature = normalizeGeoJsonFeature(data);
+          const feature = normalizeGeoJsonFeature(await res.json());
           if (feature) return feature;
         } catch (_) {}
       }
@@ -852,8 +767,7 @@
         for (const ring of poly) {
           ring.forEach(([lon, lat], i) => {
             const pt = map.latLngToLayerPoint([lat, lon]);
-            if (i === 0) context.moveTo(pt.x, pt.y);
-            else context.lineTo(pt.x, pt.y);
+            if (i === 0) context.moveTo(pt.x, pt.y); else context.lineTo(pt.x, pt.y);
           });
           context.closePath();
         }
@@ -863,9 +777,7 @@
     function drawTiledTexture(tex, alpha, speedPxPerMs, offsetY, topLeft, size, blendMode = 'source-over') {
       if (alpha <= 0.01) return;
       const shiftX = (animationTime * speedPxPerMs) % 512;
-      ctx.save();
-      ctx.globalCompositeOperation = blendMode;
-      ctx.globalAlpha = Math.min(1, alpha);
+      ctx.save(); ctx.globalCompositeOperation = blendMode; ctx.globalAlpha = Math.min(1, alpha);
       for (let x = topLeft.x - 512 + shiftX; x < topLeft.x + size.x + 512; x += 512) {
         for (let y = topLeft.y - 256 + offsetY; y < topLeft.y + size.y + 256; y += 256) {
           ctx.drawImage(tex, x, y, 512, 256);
@@ -878,77 +790,52 @@
       const { x, y, tier } = cell;
       if (tier === 0) return;
       const cfg = {
-        1: { count: 2, speed: 0.055, len: 6,  dx: -2.0, width: 1.4, color: '#e0f2fe' },
+        1: { count: 2, speed: 0.055, len: 6, dx: -2.0, width: 1.4, color: '#e0f2fe' },
         2: { count: 3, speed: 0.095, len: 10, dx: -3.8, width: 1.9, color: '#bae6fd' },
         3: { count: 5, speed: 0.145, len: 16, dx: -6.2, width: 2.3, color: '#ffffff' },
         4: { count: 7, speed: 0.210, len: 22, dx: -9.0, width: 2.7, color: '#f8fafc' }
       }[tier];
-      const span = 30;
-      const phase = (animationTime * cfg.speed + x * 0.23 + y * 0.37) % span;
+      const span = 30, phase = (animationTime * cfg.speed + x * 0.23 + y * 0.37) % span;
       for (let i = 0; i < cfg.count; i++) {
         const ox = ((i + 0.5) / cfg.count - 0.5) * 24;
         const p = (phase + i * (span / cfg.count)) % span;
-        const x0 = x + ox, y0 = y + p - span * 0.5;
-        const x1 = x0 + cfg.dx, y1 = y0 + cfg.len;
-        if (tier >= 2) {
-          ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
-          ctx.lineWidth = cfg.width + 1.3; ctx.lineCap = 'round';
-          ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
-        }
-        ctx.strokeStyle = cfg.color; ctx.lineWidth = cfg.width; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
+        const x0 = x + ox, y0 = y + p - span * 0.5, x1 = x0 + cfg.dx, y1 = y0 + cfg.len;
+        if (tier >= 2) { ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)'; ctx.lineWidth = cfg.width + 1.3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
+        ctx.strokeStyle = cfg.color; ctx.lineWidth = cfg.width; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke();
       }
     }
 
     function drawSnowForCell(cell) {
       const { x, y, snowfall } = cell;
       const flakesCount = snowfall >= 1.0 ? 4 : snowfall >= 0.3 ? 3 : 2;
-      const span = 28;
-      const phase = (animationTime * 0.032 + x * 0.17 + y * 0.29) % span;
+      const span = 28, phase = (animationTime * 0.032 + x * 0.17 + y * 0.29) % span;
       for (let i = 0; i < flakesCount; i++) {
         const ox = ((i + 0.5) / flakesCount - 0.5) * 22;
         const p = (phase + i * (span / flakesCount)) % span;
         const r = 1.7 + (i % 2) * 0.9;
-        const sway = Math.sin(animationTime * 0.003 + y * 0.05 + i) * 3.0;
-        const fx = x + ox + sway, fy = y + p - span * 0.5;
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
-        ctx.beginPath(); ctx.arc(fx + 0.7, fy + 0.7, r + 0.5, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#ffffff';
-        ctx.beginPath(); ctx.arc(fx, fy, r, 0, Math.PI * 2); ctx.fill();
+        const fx = x + ox + Math.sin(animationTime * 0.003 + y * 0.05 + i) * 3.0;
+        const fy = y + p - span * 0.5;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)'; ctx.beginPath(); ctx.arc(fx + 0.7, fy + 0.7, r + 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(fx, fy, r, 0, Math.PI * 2); ctx.fill();
       }
     }
 
     function drawLightningBolt(x, y, seed) {
-      ctx.save();
-      ctx.strokeStyle = '#fef08a'; ctx.shadowColor = '#facc15'; ctx.shadowBlur = 14;
-      ctx.lineWidth = 3.2; ctx.lineJoin = 'round';
-      ctx.beginPath();
-      let cx = x, cy = y - 22;
-      ctx.moveTo(cx, cy);
-      for (let i = 0; i < 4; i++) {
-        cx += Math.sin(seed * 13.7 + i * 7.1) * 9;
-        cy += 11;
-        ctx.lineTo(cx, cy);
-      }
-      ctx.stroke();
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.stroke();
-      ctx.restore();
+      ctx.save(); ctx.strokeStyle = '#fef08a'; ctx.shadowColor = '#facc15'; ctx.shadowBlur = 14; ctx.lineWidth = 3.2; ctx.lineJoin = 'round';
+      ctx.beginPath(); let cx = x, cy = y - 22; ctx.moveTo(cx, cy);
+      for (let i = 0; i < 4; i++) { cx += Math.sin(seed * 13.7 + i * 7.1) * 9; cy += 11; ctx.lineTo(cx, cy); }
+      ctx.stroke(); ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.4; ctx.stroke(); ctx.restore();
     }
 
     function drawWindArrow(x, y, dirDeg, speedKmh) {
       const rad = ((dirDeg + 180) * Math.PI) / 180;
-      ctx.save();
-      ctx.translate(x, y); ctx.rotate(rad);
-      ctx.shadowColor = 'rgba(15, 23, 42, 0.45)'; ctx.shadowBlur = 6;
-      ctx.strokeStyle = '#ffffff'; ctx.fillStyle = '#dc2626'; ctx.lineWidth = 2.2;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(rad);
+      ctx.shadowColor = 'rgba(15, 23, 42, 0.45)'; ctx.shadowBlur = 6; ctx.strokeStyle = '#ffffff'; ctx.fillStyle = '#dc2626'; ctx.lineWidth = 2.2;
       ctx.beginPath(); ctx.moveTo(0, 16); ctx.lineTo(0, -14); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, -21); ctx.lineTo(-9, -6); ctx.lineTo(9, -6); ctx.closePath();
-      ctx.fill(); ctx.stroke();
-      ctx.rotate(-rad);
-      ctx.font = '800 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.beginPath(); ctx.moveTo(0, -21); ctx.lineTo(-9, -6); ctx.lineTo(9, -6); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.rotate(-rad); ctx.font = '800 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center';
       ctx.lineWidth = 3; ctx.strokeStyle = '#ffffff'; ctx.strokeText(`${Math.round(speedKmh)}`, 0, 29);
-      ctx.fillStyle = '#991b1b'; ctx.fillText(`${Math.round(speedKmh)}`, 0, 29);
-      ctx.restore();
+      ctx.fillStyle = '#991b1b'; ctx.fillText(`${Math.round(speedKmh)}`, 0, 29); ctx.restore();
     }
 
     let animationTime = 0;
@@ -956,152 +843,80 @@
       const size = map.getSize();
       const topLeft = map.containerPointToLayerPoint([0, 0]);
       L.DomUtil.setPosition(weatherCanvas, topLeft);
-      if (weatherCanvas.width !== size.x || weatherCanvas.height !== size.y) {
-        weatherCanvas.width = size.x;
-        weatherCanvas.height = size.y;
-      }
+      if (weatherCanvas.width !== size.x || weatherCanvas.height !== size.y) { weatherCanvas.width = size.x; weatherCanvas.height = size.y; }
 
-      ctx.save();
-      ctx.clearRect(0, 0, size.x, size.y);
-      ctx.translate(-topLeft.x, -topLeft.y);
+      ctx.save(); ctx.clearRect(0, 0, size.x, size.y); ctx.translate(-topLeft.x, -topLeft.y);
+      if (!gardGeoJson || weatherGridData.length === 0) { ctx.restore(); return; }
 
-      if (!gardGeoJson || weatherGridData.length === 0) {
-        ctx.restore();
-        return;
-      }
-
-      traceGardPolygon(ctx);
-      ctx.clip();
+      traceGardPolygon(ctx); ctx.clip();
 
       if (mapMode === 'tn' || mapMode === 'tx') {
         const nw = map.latLngToLayerPoint([demLatMax, demLonMin]);
         const se = map.latLngToLayerPoint([demLatMin, demLonMax]);
         ctx.save();
-        ctx.imageSmoothingEnabled = false; // rendu net à maille 1 km sans lissage baveux
+        ctx.imageSmoothingEnabled = false;
         ctx.drawImage(demCanvas, nw.x, nw.y, se.x - nw.x, se.y - nw.y);
         ctx.restore();
       } else {
-        const scale = 28;
-        const ow = Math.max(1, Math.ceil(size.x / scale));
-        const oh = Math.max(1, Math.ceil(size.y / scale));
+        const scale = 28, ow = Math.max(1, Math.ceil(size.x / scale)), oh = Math.max(1, Math.ceil(size.y / scale));
         offscreen.width = ow; offscreen.height = oh;
-
         let avgHigh = 0, avgMid = 0, avgLow = 0, avgRh = 0, avgPrecip = 0, count = 0;
         const rainyCells = [], snowyCells = [], stormCells = [];
-
         for (let gx = 0; gx < ow; gx++) {
           for (let gy = 0; gy < oh; gy++) {
-            const lx = topLeft.x + (gx + 0.5) * scale;
-            const ly = topLeft.y + (gy + 0.5) * scale;
+            const lx = topLeft.x + (gx + 0.5) * scale, ly = topLeft.y + (gy + 0.5) * scale;
             const ll = map.layerPointToLatLng([lx, ly]);
             const w = getWeatherAtPoint(ll.lat, ll.lng, selectedHour);
             avgHigh += w.high; avgMid += w.mid; avgLow += w.low; avgRh += w.rh; avgPrecip += w.precip; count++;
-
-            const snow = isSnowWeather(w);
-            const storm = isStormWeather(w);
-            const tier = getRainTier(w.precip);
+            const snow = isSnowWeather(w), storm = isStormWeather(w), tier = getRainTier(w.precip);
             let r, g, b;
-            if (storm) {
-              r = 49; g = 46; b = 82;
-              stormCells.push({ x: lx, y: ly });
-              if (tier >= 1) rainyCells.push({ x: lx, y: ly, tier: Math.max(tier, 3) });
-            } else if (snow) {
-              r = 186; g = 204; b = 224;
-              snowyCells.push({ x: lx, y: ly, snowfall: w.snowfall });
-            } else if (tier >= 3) {
-              r = 68; g = 80; b = 98;
-              rainyCells.push({ x: lx, y: ly, tier });
-            } else if (tier >= 1) {
-              r = 112; g = 132; b = 156;
-              rainyCells.push({ x: lx, y: ly, tier });
-            } else {
-              const c = Math.max(0, Math.min(1, w.cloud / 100));
-              const cover = Math.pow(c, 1.15);
-              r = Math.round(lerp(16, 196, cover));
-              g = Math.round(lerp(168, 212, cover));
-              b = Math.round(lerp(255, 228, cover));
+            if (storm) { r = 49; g = 46; b = 82; stormCells.push({ x: lx, y: ly }); if (tier >= 1) rainyCells.push({ x: lx, y: ly, tier: Math.max(tier, 3) }); }
+            else if (snow) { r = 186; g = 204; b = 224; snowyCells.push({ x: lx, y: ly, snowfall: w.snowfall }); }
+            else if (tier >= 3) { r = 68; g = 80; b = 98; rainyCells.push({ x: lx, y: ly, tier }); }
+            else if (tier >= 1) { r = 112; g = 132; b = 156; rainyCells.push({ x: lx, y: ly, tier }); }
+            else {
+              const c = Math.max(0, Math.min(1, w.cloud / 100)), cover = Math.pow(c, 1.15);
+              r = Math.round(16 + (196 - 16) * cover); g = Math.round(168 + (212 - 168) * cover); b = Math.round(255 + (228 - 255) * cover);
             }
-            offCtx.fillStyle = `rgb(${r},${g},${b})`;
-            offCtx.fillRect(gx, gy, 1, 1);
+            offCtx.fillStyle = `rgb(${r},${g},${b})`; offCtx.fillRect(gx, gy, 1, 1);
           }
         }
-
-        ctx.save();
-        ctx.imageSmoothingEnabled = true;
-        ctx.drawImage(offscreen, topLeft.x, topLeft.y, size.x, size.y);
-        ctx.restore();
-
-        const hRatio = count ? avgHigh / count / 100 : 0;
-        const mRatio = count ? avgMid / count / 100 : 0;
-        const lRatio = count ? avgLow / count / 100 : 0;
-        const rhAvg = count ? avgRh / count : 0;
-        const pAvg = count ? avgPrecip / count : 0;
-
+        ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(offscreen, topLeft.x, topLeft.y, size.x, size.y); ctx.restore();
+        const hRatio = count ? avgHigh / count / 100 : 0, mRatio = count ? avgMid / count / 100 : 0, lRatio = count ? avgLow / count / 100 : 0;
+        const rhAvg = count ? avgRh / count : 0, pAvg = count ? avgPrecip / count : 0;
         drawTiledTexture(cloudTextures.cirrus, Math.min(0.88, hRatio * 0.9), 0.018, 0, topLeft, size, 'screen');
         if (pAvg < 0.2) drawTiledTexture(cloudTextures.cumulus, Math.min(0.95, mRatio * 0.95), 0.012, 35, topLeft, size, 'source-over');
         drawTiledTexture(cloudTextures.stratus, Math.min(0.85, lRatio * 0.85), 0.008, 70, topLeft, size, 'source-over');
         if (rhAvg > 90 && pAvg < 0.1) drawTiledTexture(cloudTextures.fog, (rhAvg - 90) * 0.05, 0.004, 15, topLeft, size, 'source-over');
         if (pAvg >= 0.5 || stormCells.length > 0) drawTiledTexture(cloudTextures.cumulonimbus, Math.min(0.85, Math.max(pAvg / 3.5, stormCells.length ? 0.65 : 0)), 0.015, 10, topLeft, size, 'source-over');
-
         for (const cell of rainyCells) drawRainForCell(cell);
         for (const cell of snowyCells) drawSnowForCell(cell);
-
         if (stormCells.length > 0) {
-          const cycle = (animationTime % 3200);
+          const cycle = animationTime % 3200;
           if (cycle < 180) {
-            ctx.save();
-            ctx.fillStyle = `rgba(254, 249, 195, ${0.22 * (1 - cycle / 180)})`;
-            ctx.fillRect(topLeft.x, topLeft.y, size.x, size.y);
-            ctx.restore();
+            ctx.save(); ctx.fillStyle = `rgba(254, 249, 195, ${0.22 * (1 - cycle / 180)})`; ctx.fillRect(topLeft.x, topLeft.y, size.x, size.y); ctx.restore();
             const step = Math.max(1, Math.floor(stormCells.length / 4));
-            for (let i = 0; i < stormCells.length; i += step) {
-              const sc = stormCells[i];
-              drawLightningBolt(sc.x, sc.y, i + Math.floor(animationTime / 3200));
-            }
+            for (let i = 0; i < stormCells.length; i += step) drawLightningBolt(stormCells[i].x, stormCells[i].y, i + Math.floor(animationTime / 3200));
           }
         }
-
         for (const p of gridPoints) {
           const w = getWeatherAtPoint(p.lat, p.lon, selectedHour);
-          if (w.windSpeed > 60) {
-            const pt = map.latLngToLayerPoint([p.lat, p.lon]);
-            drawWindArrow(pt.x, pt.y, w.windDir, w.windSpeed);
-          }
+          if (w.windSpeed > 60) { const pt = map.latLngToLayerPoint([p.lat, p.lon]); drawWindArrow(pt.x, pt.y, w.windDir, w.windSpeed); }
         }
       }
-
       ctx.restore();
 
-      ctx.save();
-      ctx.translate(-topLeft.x, -topLeft.y);
-      traceGardPolygon(ctx);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
-      ctx.lineWidth = 2.6;
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-      ctx.restore();
+      ctx.save(); ctx.translate(-topLeft.x, -topLeft.y); traceGardPolygon(ctx);
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)'; ctx.lineWidth = 2.2; ctx.lineJoin = 'round'; ctx.stroke(); ctx.restore();
     }
 
-    function animate(ts) {
-      animationTime = ts;
-      renderWeather();
-      requestAnimationFrame(animate);
-    }
+    function animate(ts) { animationTime = ts; renderWeather(); requestAnimationFrame(animate); }
 
     async function fetchRoadsOverpass() {
       const query = `[out:json][timeout:25];(way["highway"~"^(motorway|trunk|primary)$"](43.44,3.22,44.56,4.88););out geom;`;
-      const mirrors = [
-        'https://overpass-api.de/api/interpreter',
-        'https://lz4.overpass-api.de/api/interpreter',
-        'https://overpass.kumi.systems/api/interpreter'
-      ];
-      for (const url of mirrors) {
+      for (const url of ['https://overpass-api.de/api/interpreter', 'https://lz4.overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
         try {
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-            body: 'data=' + encodeURIComponent(query)
-          });
+          const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(query) });
           if (!res.ok) continue;
           const data = await res.json();
           if (Array.isArray(data.elements) && data.elements.length > 0) return data.elements;
@@ -1114,44 +929,24 @@
       try {
         statusEl.textContent = '1/4 Chargement des limites du Gard...';
         gardGeoJson = await fetchGardGeoJson();
-
-        const borderLayer = L.geoJSON(gardGeoJson, {
-          pane: 'borderPane',
-          style: { color: '#ffffff', weight: 2.6, fill: false, opacity: 0.92 }
-        }).addTo(map);
+        const borderLayer = L.geoJSON(gardGeoJson, { pane: 'borderPane', style: { color: '#0f172a', weight: 2.2, fill: false, opacity: 0.75 } }).addTo(map);
         map.fitBounds(borderLayer.getBounds(), { padding: [22, 22] });
 
         statusEl.textContent = '2/4 Récupération des données météo...';
         weatherGridData = await fetchWeatherGrid();
-        recomputeTempRange();
-        rebuildDemRaster();
-        renderLegend();
-        updateWeatherSummary();
+        recomputeTempRange(); rebuildDemRaster(); renderLegend(); updateWeatherSummary();
         requestAnimationFrame(animate);
 
         statusEl.textContent = '3/4 Chargement des communes (> 200 hab.)...';
-        const communesRes = await fetch('https://geo.api.gouv.fr/departements/30/communes?fields=nom,population,centre&format=json&geometry=centre');
-        const communesRaw = await communesRes.json();
-        communesList = (Array.isArray(communesRaw) ? communesRaw : [])
-          .filter(c => c.population > 200 && c.centre?.coordinates);
-
-        communeMarkers = [];
-        for (const c of communesList) {
+        const communesRaw = await (await fetch('https://geo.api.gouv.fr/departements/30/communes?fields=nom,population,centre&format=json&geometry=centre')).json();
+        communesList = (Array.isArray(communesRaw) ? communesRaw : []).filter(c => c.population > 200 && c.centre?.coordinates);
+        communeMarkers = communesList.map(c => {
           const [lon, lat] = c.centre.coordinates;
-          const isMajor = c.population >= 10000;
-          const isMedium = c.population >= 3000;
-          const marker = L.circleMarker([lat, lon], {
-            pane: 'communesPane',
-            radius: isMajor ? 5.2 : isMedium ? 3.4 : 2.2,
-            fillColor: '#0f172a',
-            color: '#ffffff',
-            weight: isMajor ? 1.8 : 1,
-            fillOpacity: 0.95
-          }).addTo(map);
+          const isMajor = c.population >= 10000, isMedium = c.population >= 3000;
+          const marker = L.circleMarker([lat, lon], { pane: 'communesPane', radius: isMajor ? 4.5 : isMedium ? 3 : 2, fillColor: '#ffffff', color: '#0f172a', weight: 1.5, fillOpacity: 1 }).addTo(map);
           marker.bindPopup(`<strong>${c.nom}</strong><br>${c.population.toLocaleString('fr-FR')} hab.`);
-          communeMarkers.push({ marker, nom: c.nom, pop: c.population, lat, lon });
-        }
-
+          return { marker, nom: c.nom, pop: c.population, lat, lon };
+        });
         updateCommuneTemperatures();
         map.on('zoomend', updateLabelsVisibility);
 
@@ -1159,22 +954,10 @@
         const elements = await fetchRoadsOverpass();
         for (const el of elements) {
           if (!el.geometry) continue;
-          const coords = el.geometry.map(pt => [pt.lat, pt.lon]);
-          const hw = el.tags?.highway;
-          L.polyline(coords, {
-            pane: 'roadsCasingPane',
-            color: '#0f172a',
-            weight: hw === 'motorway' ? 5.5 : hw === 'trunk' ? 4.2 : 3.0,
-            opacity: 0.55
-          }).addTo(map);
-          L.polyline(coords, {
-            pane: 'roadsPane',
-            color: hw === 'motorway' ? '#f97316' : hw === 'trunk' ? '#fbbf24' : '#ffffff',
-            weight: hw === 'motorway' ? 3.4 : hw === 'trunk' ? 2.5 : 1.7,
-            opacity: 0.98
-          }).addTo(map);
+          const coords = el.geometry.map(pt => [pt.lat, pt.lon]), hw = el.tags?.highway;
+          L.polyline(coords, { pane: 'roadsCasingPane', color: '#0f172a', weight: hw === 'motorway' ? 4.5 : 3, opacity: 0.45 }).addTo(map);
+          L.polyline(coords, { pane: 'roadsPane', color: hw === 'motorway' ? '#f97316' : '#ffffff', weight: hw === 'motorway' ? 2.5 : 1.5, opacity: 0.95 }).addTo(map);
         }
-
         fetchDem1kmParallel();
       } catch (err) {
         console.error(err);
@@ -1185,28 +968,16 @@
     document.querySelectorAll('#mapControls .pill-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('#mapControls .pill-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        mapMode = btn.dataset.mode;
-        recomputeTempRange();
-        rebuildDemRaster();
-        renderLegend();
-        updateWeatherSummary();
-        updateCommuneTemperatures();
-        renderWeather();
+        btn.classList.add('active'); mapMode = btn.dataset.mode;
+        recomputeTempRange(); rebuildDemRaster(); renderLegend(); updateWeatherSummary(); updateCommuneTemperatures(); renderWeather();
       });
     });
 
     document.querySelectorAll('#hourControls .pill-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('#hourControls .pill-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        selectedHour = parseInt(btn.dataset.hour, 10);
-        recomputeTempRange();
-        rebuildDemRaster();
-        renderLegend();
-        updateWeatherSummary();
-        updateCommuneTemperatures();
-        renderWeather();
+        btn.classList.add('active'); selectedHour = parseInt(btn.dataset.hour, 10);
+        recomputeTempRange(); rebuildDemRaster(); renderLegend(); updateWeatherSummary(); updateCommuneTemperatures(); renderWeather();
       });
     });
 
