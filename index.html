@@ -116,7 +116,7 @@
       line-height: 1.65;
       backdrop-filter: blur(6px);
       box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
-      min-width: 240px;
+      min-width: 245px;
     }
     .legend-item { display: flex; align-items: center; gap: 8px; }
     .swatch {
@@ -193,6 +193,7 @@
     let mapMode = 'sky'; // 'sky' | 'tn' | 'tx'
     let sourceLabel = '50/50 AROME 1.3km + ICON-CH1';
     let tempRange = { min: 0, max: 18, step: 1 };
+    let demReady = false;
 
     const map = L.map('map', {
       center: [43.98, 4.18],
@@ -236,7 +237,7 @@
           labels.push(`<span>${v.toFixed(1)}°</span>`);
         }
         legendDiv.innerHTML = `
-          <strong>${title} · Isothermes ${step}°C</strong>
+          <strong>${title} · MNT ${demReady ? 'réel' : 'approx.'} · Isothermes ${step}°C</strong>
           <div class="temp-ramp"></div>
           <div class="temp-ticks">${labels.join('')}</div>
         `;
@@ -248,10 +249,17 @@
     const tomorrowStr = tomorrow.toISOString().split('T')[0];
     dateInfoEl.textContent = `Prévisions pour demain (${tomorrow.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })})`;
 
-    // Grille plus dense (8x7 = 56 points) couvrant le Gard
+    // Grille météo 8x7 (56 points)
     const gridLats = [43.48, 43.64, 43.80, 43.96, 44.12, 44.28, 44.44];
     const gridLons = [3.32, 3.53, 3.74, 3.95, 4.16, 4.37, 4.58, 4.82];
     const gridPoints = gridLats.flatMap(lat => gridLons.map(lon => ({ lat, lon })));
+
+    // Grille MNT ultra-fine (32x28 = 896 points) chargée par lots
+    const demRows = 28, demCols = 32;
+    const demLatMin = 43.44, demLatMax = 44.56;
+    const demLonMin = 3.22, demLonMax = 4.88;
+    const demElevations = new Float32Array(demRows * demCols);
+    demElevations.fill(-1);
 
     let gardGeoJson = null;
     let weatherGridData = [];
@@ -323,6 +331,80 @@
       fog: buildCloudTexture({ sx: 3.0, sy: 4.0, threshold: 0.2, rgb: [245, 249, 253], maxAlpha: 205 }),
       cumulonimbus: buildCloudTexture({ sx: 5.5, sy: 6.0, threshold: 0.38, rgb: [58, 68, 84], maxAlpha: 245 })
     };
+
+    function estimateFallbackElevation(lat, lon) {
+      const dAigoual = Math.hypot((lat - 44.12) * 111, (lon - 3.58) * 80);
+      const cevennes = Math.max(0, 1 - dAigoual / 55) * 1150;
+      const dNord = Math.max(0, (lat - 44.05) * 111);
+      const nord = Math.min(450, dNord * 14);
+      const coastFactor = Math.max(0, Math.min(1, (lat - 43.48) / 0.35));
+      return Math.round(20 + coastFactor * 80 + cevennes + nord);
+    }
+
+    function getDemElevation(lat, lon) {
+      const fy = ((lat - demLatMin) / (demLatMax - demLatMin)) * (demRows - 1);
+      const fx = ((lon - demLonMin) / (demLonMax - demLonMin)) * (demCols - 1);
+      const r0 = Math.max(0, Math.min(demRows - 1, Math.floor(fy)));
+      const c0 = Math.max(0, Math.min(demCols - 1, Math.floor(fx)));
+      const r1 = Math.min(demRows - 1, r0 + 1);
+      const c1 = Math.min(demCols - 1, c0 + 1);
+      const v00 = demElevations[r0 * demCols + c0];
+      const v10 = demElevations[r0 * demCols + c1];
+      const v01 = demElevations[r1 * demCols + c0];
+      const v11 = demElevations[r1 * demCols + c1];
+      if (v00 < 0 || v10 < 0 || v01 < 0 || v11 < 0) {
+        return estimateFallbackElevation(lat, lon);
+      }
+      const ty = Math.max(0, Math.min(1, fy - r0));
+      const tx = Math.max(0, Math.min(1, fx - c0));
+      const top = v00 * (1 - tx) + v10 * tx;
+      const bot = v01 * (1 - tx) + v11 * tx;
+      return top * (1 - ty) + bot * ty;
+    }
+
+    async function fetchDemGridProgressive() {
+      const coords = [];
+      const indices = [];
+      for (let r = 0; r < demRows; r++) {
+        const lat = demLatMin + ((demLatMax - demLatMin) * r) / (demRows - 1);
+        for (let c = 0; c < demCols; c++) {
+          const lon = demLonMin + ((demLonMax - demLonMin) * c) / (demCols - 1);
+          coords.push({ lat, lon });
+          indices.push(r * demCols + c);
+        }
+      }
+
+      const batchSize = 112;
+      let loaded = 0;
+      for (let i = 0; i < coords.length; i += batchSize) {
+        const sliceCoords = coords.slice(i, i + batchSize);
+        const sliceIdx = indices.slice(i, i + batchSize);
+        const lats = sliceCoords.map(p => p.lat.toFixed(4)).join(',');
+        const lons = sliceCoords.map(p => p.lon.toFixed(4)).join(',');
+        try {
+          const res = await fetch(`https://api.open-meteo.com/v1/elevation?latitude=${lats}&longitude=${lons}`);
+          if (res.ok) {
+            const json = await res.json();
+            const elevs = Array.isArray(json.elevation) ? json.elevation : [];
+            for (let k = 0; k < elevs.length; k++) {
+              if (Number.isFinite(elevs[k])) {
+                demElevations[sliceIdx[k]] = elevs[k];
+              }
+            }
+          }
+        } catch (_) {}
+        loaded += sliceCoords.length;
+        demReady = loaded >= coords.length * 0.5;
+        statusEl.textContent = `MNT ultra-fin : ${loaded}/${coords.length} points (${mapMode.toUpperCase()} · ${String(selectedHour).padStart(2, '0')}h00)`;
+        recomputeTempRange();
+        renderLegend();
+        updateCommuneTemperatures();
+        renderWeather();
+      }
+      demReady = true;
+      renderLegend();
+      updateWeatherSummary();
+    }
 
     function extractHourlyValue(hData, prefix, hourIdx, preferredTokens = []) {
       const keys = Object.keys(hData).filter(k => k === prefix || k.startsWith(prefix + '_'));
@@ -510,21 +592,8 @@
       });
     }
 
-    // Estimation locale du relief du Gard (en m) pour affiner la maille
-    function estimateLocalElevation(lat, lon) {
-      // Massif de l'Aigoual / Cévennes au nord-ouest (around 44.12, 3.58)
-      const dAigoual = Math.hypot((lat - 44.12) * 111, (lon - 3.58) * 80);
-      const cevennes = Math.max(0, 1 - dAigoual / 55) * 1150;
-      // Causses / Lozère bordure nord
-      const dNord = Math.max(0, (lat - 44.05) * 111);
-      const nord = Math.min(450, dNord * 14);
-      // Plaine littorale au sud-est
-      const coastFactor = Math.max(0, Math.min(1, (lat - 43.48) / 0.35));
-      return Math.round(20 + coastFactor * 80 + cevennes + nord);
-    }
-
     function getWeatherAtPoint(lat, lon, hour) {
-      const localElev = estimateLocalElevation(lat, lon);
+      const localElev = getDemElevation(lat, lon);
       let wSum = 0, cloudSum = 0, lowSum = 0, midSum = 0, highSum = 0;
       let precipSum = 0, snowSum = 0, capeSum = 0, codeSum = 0, tempSum = 0, tnSum = 0, txSum = 0, rhSum = 0, elevSum = 0;
       let windSpeedSum = 0, windSin = 0, windCos = 0;
@@ -577,12 +646,16 @@
       if (!weatherGridData.length) return;
       const key = mapMode === 'tn' ? 'tn' : 'tx';
       let minV = Infinity, maxV = -Infinity;
-      for (const p of weatherGridData) {
-        const w = getWeatherAtPoint(p.lat, p.lon, selectedHour);
-        const v = w[key];
-        if (Number.isFinite(v)) {
-          if (v < minV) minV = v;
-          if (v > maxV) maxV = v;
+      for (let r = 0; r < demRows; r += 2) {
+        const lat = demLatMin + ((demLatMax - demLatMin) * r) / (demRows - 1);
+        for (let c = 0; c < demCols; c += 2) {
+          const lon = demLonMin + ((demLonMax - demLonMin) * c) / (demCols - 1);
+          const w = getWeatherAtPoint(lat, lon, selectedHour);
+          const v = w[key];
+          if (Number.isFinite(v)) {
+            if (v < minV) minV = v;
+            if (v > maxV) maxV = v;
+          }
         }
       }
       if (!Number.isFinite(minV) || !Number.isFinite(maxV)) {
@@ -918,7 +991,7 @@
       ctx.clip();
 
       if (mapMode === 'tn' || mapMode === 'tx') {
-        const scale = 6; // maille fine haute résolution
+        const scale = 3; // maillage ultra-fin
         const ow = Math.max(1, Math.ceil(size.x / scale));
         const oh = Math.max(1, Math.ceil(size.y / scale));
         offscreen.width = ow;
@@ -942,13 +1015,12 @@
         ctx.imageSmoothingEnabled = true;
         ctx.drawImage(offscreen, topLeft.x, topLeft.y, size.x, size.y);
 
-        // Isothermes fines (1°C ou 2°C)
         const step = tempRange.step;
-        ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.24)';
         ctx.lineWidth = 1;
         ctx.beginPath();
-        for (let gx = 0; gx < ow - 1; gx++) {
-          for (let gy = 0; gy < oh - 1; gy++) {
+        for (let gx = 0; gx < ow - 1; gx += 2) {
+          for (let gy = 0; gy < oh - 1; gy += 2) {
             const v0 = fieldGrid[gy * ow + gx];
             const vx = fieldGrid[gy * ow + gx + 1];
             const vy = fieldGrid[(gy + 1) * ow + gx];
@@ -1127,7 +1199,7 @@
         }).addTo(map);
         map.fitBounds(borderLayer.getBounds(), { padding: [22, 22] });
 
-        statusEl.textContent = '2/4 Récupération des données météo (grille 8×7)...';
+        statusEl.textContent = '2/4 Récupération des données météo...';
         weatherGridData = await fetchWeatherGrid();
         recomputeTempRange();
         renderLegend();
@@ -1180,7 +1252,8 @@
           }).addTo(map);
         }
 
-        updateWeatherSummary();
+        // Chargement progressif du MNT ultra-fin en arrière-plan
+        fetchDemGridProgressive();
       } catch (err) {
         console.error(err);
         statusEl.textContent = 'Erreur de chargement : ' + err.message;
