@@ -83,27 +83,13 @@
       white-space: nowrap;
       pointer-events: none;
     }
-    .commune-tag.major {
-      font-size: 11px;
-      padding: 2px 8px;
-      border-width: 1.5px;
-    }
-    .commune-tag.small {
-      font-size: 9px;
-      font-weight: 600;
-      padding: 1px 5px;
-      background: rgba(255, 255, 255, 0.88);
-    }
-    .commune-tag .temp {
-      color: #991b1b;
-      font-weight: 900;
-      font-size: 13px;
-      margin-left: 4px;
-    }
+    .commune-tag.major { font-size: 11px; padding: 2px 8px; border-width: 1.5px; }
+    .commune-tag.small { font-size: 9px; font-weight: 600; padding: 1px 5px; background: rgba(255, 255, 255, 0.88); }
+    .commune-tag .temp { color: #991b1b; font-weight: 900; font-size: 13px; margin-left: 4px; }
     .commune-tag.tn .temp { color: #1d4ed8; }
     .commune-tag.tx .temp { color: #b91c1c; }
     .legend {
-      background: rgba(255, 255, 255, 0.94);
+      background: rgba(255, 255, 255, 0.95);
       color: #0f172a;
       padding: 9px 11px;
       border-radius: 8px;
@@ -112,37 +98,15 @@
       line-height: 1.25;
       backdrop-filter: blur(6px);
       box-shadow: 0 6px 20px rgba(15, 23, 42, 0.2);
-      min-width: 132px;
+      min-width: 138px;
       max-height: 76vh;
       overflow-y: auto;
     }
-    .legend-title {
-      font-weight: 800;
-      font-size: 11px;
-      margin-bottom: 6px;
-      text-align: right;
-      color: #0f172a;
-    }
-    .bin-row {
-      display: flex;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 6px;
-      margin-bottom: 1.5px;
-    }
-    .bin-swatch {
-      width: 18px;
-      height: 10px;
-      border-radius: 1.5px;
-      border: 1px solid rgba(15, 23, 42, 0.22);
-      flex-shrink: 0;
-    }
+    .legend-title { font-weight: 800; font-size: 11px; margin-bottom: 6px; text-align: right; color: #0f172a; }
+    .bin-row { display: flex; align-items: center; justify-content: flex-end; gap: 6px; margin-bottom: 1.5px; }
+    .bin-swatch { width: 18px; height: 10px; border-radius: 1.5px; border: 1px solid rgba(15, 23, 42, 0.22); flex-shrink: 0; }
     .legend-item { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; }
-    .swatch {
-      width: 14px; height: 14px; border-radius: 3px;
-      border: 1px solid rgba(15, 23, 42, 0.25);
-      display: inline-block;
-    }
+    .swatch { width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(15, 23, 42, 0.25); display: inline-block; }
     .status-badge {
       position: fixed; bottom: 16px; left: 16px;
       background: rgba(12, 74, 110, 0.92);
@@ -196,7 +160,6 @@
       maxZoom: 13
     });
 
-    // Fond cartographique clair (OSM / Carto) pour le rendu type carte topo
     map.createPane('baseTilePane').style.zIndex = 200;
     L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
       pane: 'baseTilePane',
@@ -212,36 +175,17 @@
     map.createPane('borderPane').style.zIndex = 445;
     map.createPane('communesPane').style.zIndex = 500;
 
-    // Palette 20 classes fidèle à l'échelle (violet -> bleu -> cyan -> vert -> jaune -> orange -> rouge foncé)
     const PALETTE_20 = [
-      [109, 40, 217],  // -2.0..-1.5 (violet)
-      [79,  70, 229],  // indigo
-      [37,  99, 235],  // bleu roi
-      [29,  155, 240], // bleu moyen
-      [14,  165, 233], // bleu ciel
-      [6,   182, 212], // cyan
-      [20,  184, 166], // turquoise
-      [16,  185, 129], // vert émeraude
-      [34,  197, 94],  // vert
-      [74,  222, 128], // vert clair
-      [132, 204, 22],  // lime
-      [163, 230, 53],  // jaune-vert
-      [220, 235, 45],  // jaune citron
-      [250, 204, 21],  // jaune
-      [245, 178, 28],  // ambre clair
-      [245, 158, 11],  // ambre
-      [249, 115, 22],  // orange
-      [234, 88,  12],  // orange foncé
-      [220, 38,  38],  // rouge
-      [185, 28,  28]   // rouge foncé
+      [109, 40, 217], [79,  70, 229], [37,  99, 235], [29,  155, 240],
+      [14,  165, 233], [6,   182, 212], [20,  184, 166], [16,  185, 129],
+      [34,  197, 94],  [74,  222, 128], [132, 204, 22],  [163, 230, 53],
+      [220, 235, 45],  [250, 204, 21],  [245, 178, 28],  [245, 158, 11],
+      [249, 115, 22],  [234, 88,  12],  [220, 38,  38],  [185, 28,  28]
     ];
 
     const legend = L.control({ position: 'bottomright' });
     const legendDiv = L.DomUtil.create('div', 'legend');
-    legend.onAdd = () => {
-      renderLegend();
-      return legendDiv;
-    };
+    legend.onAdd = () => { renderLegend(); return legendDiv; };
     legend.addTo(map);
 
     function getBinBounds() {
@@ -252,10 +196,17 @@
         bounds.push({
           low: min + i * step,
           high: min + (i + 1) * step,
-          rgb: PALETTE_20[Math.min(PALETTE_20.length - 1, Math.floor((i / bins) * PALETTE_20.length))]
+          rgb: PALETTE_20[Math.min(PALETTE_20.length - 1, i)]
         });
       }
       return bounds;
+    }
+
+    function tempToBinRgb(temp, bounds) {
+      for (let i = 0; i < bounds.length; i++) {
+        if (temp <= bounds[i].high) return bounds[i].rgb;
+      }
+      return bounds[bounds.length - 1].rgb;
     }
 
     function renderLegend() {
@@ -307,12 +258,6 @@
     map.getPane('weatherPane').appendChild(weatherCanvas);
     const ctx = weatherCanvas.getContext('2d');
 
-    const demCanvas = document.createElement('canvas');
-    demCanvas.width = demCols;
-    demCanvas.height = demRows;
-    const demCtx = demCanvas.getContext('2d');
-    const demImgData = demCtx.createImageData(demCols, demRows);
-
     const offscreen = document.createElement('canvas');
     const offCtx = offscreen.getContext('2d');
 
@@ -331,10 +276,7 @@
     }
     function fbm(x, y, octaves = 4) {
       let val = 0, amp = 0.5, freq = 1;
-      for (let i = 0; i < octaves; i++) {
-        val += amp * smoothNoise(x * freq, y * freq);
-        freq *= 2.05; amp *= 0.5;
-      }
+      for (let i = 0; i < octaves; i++) { val += amp * smoothNoise(x * freq, y * freq); freq *= 2.05; amp *= 0.5; }
       return val;
     }
 
@@ -373,13 +315,24 @@
       return Math.round(20 + coastFactor * 80 + cevennes + nord);
     }
 
+    // Interpolation bilinéaire sur le MNT pour éviter les marches d'escalier
     function getDemElevation(lat, lon) {
       const fy = ((lat - demLatMin) / (demLatMax - demLatMin)) * (demRows - 1);
       const fx = ((lon - demLonMin) / (demLonMax - demLonMin)) * (demCols - 1);
-      const r = Math.max(0, Math.min(demRows - 1, Math.round(fy)));
-      const c = Math.max(0, Math.min(demCols - 1, Math.round(fx)));
-      const v = demElevations[r * demCols + c];
-      return v >= 0 ? v : estimateFallbackElevation(lat, lon);
+      const r0 = Math.max(0, Math.min(demRows - 1, Math.floor(fy)));
+      const c0 = Math.max(0, Math.min(demCols - 1, Math.floor(fx)));
+      const r1 = Math.min(demRows - 1, r0 + 1);
+      const c1 = Math.min(demCols - 1, c0 + 1);
+      const v00 = demElevations[r0 * demCols + c0];
+      const v10 = demElevations[r0 * demCols + c1];
+      const v01 = demElevations[r1 * demCols + c0];
+      const v11 = demElevations[r1 * demCols + c1];
+      if (v00 < 0 || v10 < 0 || v01 < 0 || v11 < 0) return estimateFallbackElevation(lat, lon);
+      const ty = Math.max(0, Math.min(1, fy - r0));
+      const tx = Math.max(0, Math.min(1, fx - c0));
+      const top = v00 * (1 - tx) + v10 * tx;
+      const bot = v01 * (1 - tx) + v11 * tx;
+      return top * (1 - ty) + bot * ty;
     }
 
     const DEM_CACHE_KEY = `gard_dem_1km_${demCols}x${demRows}_v1`;
@@ -402,11 +355,10 @@
 
     async function fetchDem1kmParallel() {
       if (loadDemCache()) {
-        recomputeTempRange(); rebuildDemRaster(); renderLegend(); updateCommuneTemperatures(); renderWeather();
+        recomputeTempRange(); renderLegend(); updateCommuneTemperatures(); renderWeather();
         return;
       }
-      const batches = [];
-      const batchSize = 100;
+      const batches = [], batchSize = 100;
       let curLats = [], curLons = [], curIdx = [];
       for (let r = 0; r < demRows; r++) {
         const lat = demLatMin + ((demLatMax - demLatMin) * r) / (demRows - 1);
@@ -437,13 +389,13 @@
           demProgress = done / batches.length;
           if (done % 12 === 0 || done === batches.length) {
             statusEl.textContent = `MNT 1 km : ${done}/${batches.length} lots (${Math.round(demProgress * 100)}%)`;
-            recomputeTempRange(); rebuildDemRaster(); renderLegend(); updateCommuneTemperatures(); renderWeather();
+            recomputeTempRange(); renderLegend(); updateCommuneTemperatures(); renderWeather();
           }
         }
       }
       await Promise.all(Array.from({ length: 6 }, worker));
       saveDemCache();
-      recomputeTempRange(); rebuildDemRaster(); renderLegend(); updateWeatherSummary(); updateCommuneTemperatures(); renderWeather();
+      recomputeTempRange(); renderLegend(); updateWeatherSummary(); updateCommuneTemperatures(); renderWeather();
     }
 
     function extractHourlyValue(hData, prefix, hourIdx, preferredTokens = []) {
@@ -608,9 +560,9 @@
       if (!weatherGridData.length) return;
       const key = mapMode === 'tn' ? 'tn' : 'tx';
       let minV = Infinity, maxV = -Infinity;
-      for (let r = 0; r < demRows; r += 2) {
+      for (let r = 0; r < demRows; r++) {
         const lat = demLatMin + ((demLatMax - demLatMin) * r) / (demRows - 1);
-        for (let c = 0; c < demCols; c += 2) {
+        for (let c = 0; c < demCols; c++) {
           const lon = demLonMin + ((demLonMax - demLonMin) * c) / (demCols - 1);
           const v = getWeatherAtPoint(lat, lon, selectedHour)[key];
           if (Number.isFinite(v)) { if (v < minV) minV = v; if (v > maxV) maxV = v; }
@@ -624,42 +576,6 @@
       maxV = Math.ceil(maxV * 2) / 2;
       if (maxV - minV < 2) { minV -= 1; maxV += 1; }
       tempRange = { min: minV, max: maxV, bins: 20 };
-    }
-
-    function tempToBinRgb(temp) {
-      const { min, max, bins } = tempRange;
-      const ratio = Math.max(0, Math.min(0.9999, (temp - min) / Math.max(0.1, max - min)));
-      const idx = Math.min(PALETTE_20.length - 1, Math.floor(ratio * bins * (PALETTE_20.length / bins)));
-      return PALETTE_20[idx];
-    }
-
-    function rebuildDemRaster() {
-      if (!weatherGridData.length) return;
-      const key = mapMode === 'tn' ? 'tn' : 'tx';
-      const data = demImgData.data;
-
-      for (let r = 0; r < demRows; r++) {
-        const lat = demLatMin + ((demLatMax - demLatMin) * r) / (demRows - 1);
-        for (let c = 0; c < demCols; c++) {
-          const lon = demLonMin + ((demLonMax - demLonMin) * c) / (demCols - 1);
-          const idx = r * demCols + c;
-          const elev = demElevations[idx] >= 0 ? demElevations[idx] : estimateFallbackElevation(lat, lon);
-
-          const eW = demElevations[r * demCols + Math.max(0, c - 1)] >= 0 ? demElevations[r * demCols + Math.max(0, c - 1)] : elev;
-          const eN = demElevations[Math.max(0, r - 1) * demCols + c] >= 0 ? demElevations[Math.max(0, r - 1) * demCols + c] : elev;
-          const shade = Math.max(-28, Math.min(28, ((-((elev - eW) / 1000) - ((elev - eN) / 1000)) * 0.65) * 32));
-
-          const w = getWeatherAtPoint(lat, lon, selectedHour);
-          const [br, bg, bb] = tempToBinRgb(w[key]);
-
-          const p = idx * 4;
-          data[p]     = Math.max(0, Math.min(255, br + shade));
-          data[p + 1] = Math.max(0, Math.min(255, bg + shade));
-          data[p + 2] = Math.max(0, Math.min(255, bb + shade));
-          data[p + 3] = 205; // laisse transparaître le fond cartographique OSM/Carto
-        }
-      }
-      demCtx.putImageData(demImgData, 0, 0);
     }
 
     function getRainTier(precip) {
@@ -832,13 +748,55 @@
       ctx.save(); ctx.translate(x, y); ctx.rotate(rad);
       ctx.shadowColor = 'rgba(15, 23, 42, 0.45)'; ctx.shadowBlur = 6; ctx.strokeStyle = '#ffffff'; ctx.fillStyle = '#dc2626'; ctx.lineWidth = 2.2;
       ctx.beginPath(); ctx.moveTo(0, 16); ctx.lineTo(0, -14); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, -21); ctx.lineTo(-9, -6); ctx.lineTo(9, -6); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, -21); ctx.lineTo(-9, -6); ctx.lineTo(9, -6); ctx.closePath();
+      ctx.fill(); ctx.stroke();
       ctx.rotate(-rad); ctx.font = '800 11px Inter, system-ui, sans-serif'; ctx.textAlign = 'center';
       ctx.lineWidth = 3; ctx.strokeStyle = '#ffffff'; ctx.strokeText(`${Math.round(speedKmh)}`, 0, 29);
       ctx.fillStyle = '#991b1b'; ctx.fillText(`${Math.round(speedKmh)}`, 0, 29); ctx.restore();
     }
 
     let animationTime = 0;
+    function renderTempLayerHires(topLeft, size) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const scale = map.getZoom() >= 11 ? 2 : 3; // rendu haute résolution adaptatif au zoom
+      const ow = Math.max(1, Math.ceil((size.x * dpr) / scale));
+      const oh = Math.max(1, Math.ceil((size.y * dpr) / scale));
+      offscreen.width = ow;
+      offscreen.height = oh;
+      const img = offCtx.createImageData(ow, oh);
+      const data = img.data;
+      const bounds = getBinBounds();
+      const key = mapMode === 'tn' ? 'tn' : 'tx';
+
+      for (let gy = 0; gy < oh; gy++) {
+        const ly = topLeft.y + ((gy + 0.5) * size.y) / oh;
+        for (let gx = 0; gx < ow; gx++) {
+          const lx = topLeft.x + ((gx + 0.5) * size.x) / ow;
+          const ll = map.layerPointToLatLng([lx, ly]);
+          const w = getWeatherAtPoint(ll.lat, ll.lng, selectedHour);
+          const [br, bg, bb] = tempToBinRgb(w[key], bounds);
+
+          // Ombrage léger (overlay neutre) sans altérer la classe de couleur
+          const elev = getDemElevation(ll.lat, ll.lng);
+          const eE = getDemElevation(ll.lat, ll.lng + 0.01);
+          const eN = getDemElevation(ll.lat + 0.01, ll.lng);
+          const slope = Math.max(-0.14, Math.min(0.14, (elev - 0.5 * (eE + eN)) / 900));
+          const delta = slope * 255;
+
+          const p = (gy * ow + gx) * 4;
+          data[p]     = Math.max(0, Math.min(255, br + delta));
+          data[p + 1] = Math.max(0, Math.min(255, bg + delta));
+          data[p + 2] = Math.max(0, Math.min(255, bb + delta));
+          data[p + 3] = 205;
+        }
+      }
+      offCtx.putImageData(img, 0, 0);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(offscreen, topLeft.x, topLeft.y, size.x, size.y);
+      ctx.restore();
+    }
+
     function renderWeather() {
       const size = map.getSize();
       const topLeft = map.containerPointToLayerPoint([0, 0]);
@@ -851,12 +809,7 @@
       traceGardPolygon(ctx); ctx.clip();
 
       if (mapMode === 'tn' || mapMode === 'tx') {
-        const nw = map.latLngToLayerPoint([demLatMax, demLonMin]);
-        const se = map.latLngToLayerPoint([demLatMin, demLonMax]);
-        ctx.save();
-        ctx.imageSmoothingEnabled = false;
-        ctx.drawImage(demCanvas, nw.x, nw.y, se.x - nw.x, se.y - nw.y);
-        ctx.restore();
+        renderTempLayerHires(topLeft, size);
       } else {
         const scale = 28, ow = Math.max(1, Math.ceil(size.x / scale)), oh = Math.max(1, Math.ceil(size.y / scale));
         offscreen.width = ow; offscreen.height = oh;
@@ -934,7 +887,7 @@
 
         statusEl.textContent = '2/4 Récupération des données météo...';
         weatherGridData = await fetchWeatherGrid();
-        recomputeTempRange(); rebuildDemRaster(); renderLegend(); updateWeatherSummary();
+        recomputeTempRange(); renderLegend(); updateWeatherSummary();
         requestAnimationFrame(animate);
 
         statusEl.textContent = '3/4 Chargement des communes (> 200 hab.)...';
@@ -969,7 +922,7 @@
       btn.addEventListener('click', () => {
         document.querySelectorAll('#mapControls .pill-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active'); mapMode = btn.dataset.mode;
-        recomputeTempRange(); rebuildDemRaster(); renderLegend(); updateWeatherSummary(); updateCommuneTemperatures(); renderWeather();
+        recomputeTempRange(); renderLegend(); updateWeatherSummary(); updateCommuneTemperatures(); renderWeather();
       });
     });
 
@@ -977,7 +930,7 @@
       btn.addEventListener('click', () => {
         document.querySelectorAll('#hourControls .pill-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active'); selectedHour = parseInt(btn.dataset.hour, 10);
-        recomputeTempRange(); rebuildDemRaster(); renderLegend(); updateWeatherSummary(); updateCommuneTemperatures(); renderWeather();
+        recomputeTempRange(); renderLegend(); updateWeatherSummary(); updateCommuneTemperatures(); renderWeather();
       });
     });
 
